@@ -6,6 +6,7 @@
 <title>Solar Gate CRM</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 :root{--navy:#14183F;--or:#F58220;--bg:#f7f7f8;--card:#fff;--ink:#1b1e33;--mut:#6b6f85;--line:#e3e4ea;--ok:#1f8a4c;--bad:#c23a3a}
 @media (prefers-color-scheme:dark){:root{--bg:#10122a;--card:#181b3a;--ink:#eceefb;--mut:#9a9fc2;--line:#2b2f57}}
@@ -14,8 +15,9 @@ body{margin:0;font-family:Cairo,system-ui,sans-serif;background:var(--bg);color:
 button{font:inherit;cursor:pointer}
 input,select,textarea{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
 :focus-visible{outline:2px solid var(--or);outline-offset:1px}
-.btn{background:var(--or);color:#fff;border:0;padding:8px 16px;border-radius:6px;font-weight:600}
+.btn{background:var(--or);color:#fff;border:0;padding:8px 16px;border-radius:6px;font-weight:600;text-decoration:none;display:inline-block}
 .btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.sm{padding:2px 10px;font-size:12px}
 header{background:var(--navy);color:#fff;display:flex;align-items:center;gap:20px;padding:0 20px;flex-wrap:wrap}
 header b{font-size:20px;font-weight:800}header b i{color:var(--or);font-style:normal}
 nav{display:flex;flex:1;overflow-x:auto}
@@ -37,15 +39,18 @@ tr.row{cursor:pointer}tr.row:hover{background:rgba(245,130,32,.08)}
 .Hot{background:#fde2d3;color:#b3410a}.Warm{background:#fff0cc;color:#8a6200}.Cold{background:#dfe6f6;color:#34508a}
 .bar{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}
 .bar span{width:140px;flex:none}.bar em{height:14px;background:var(--or);border-radius:3px;display:block;min-width:2px}
-.late{color:var(--bad);font-weight:600}
+.late{color:var(--bad);font-weight:600}.okc{color:var(--ok);font-weight:600}
 .tools{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}.tools input,.tools select{width:auto;min-width:160px}
 #mask{position:fixed;inset:0;background:rgba(10,12,30,.55);display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 12px;z-index:5}
 #mask.on{display:flex}
-.modal{background:var(--card);border-radius:10px;padding:20px;width:100%;max-width:760px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.modal{background:var(--card);border-radius:10px;padding:20px;width:100%;max-width:820px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
 label{font-size:13px;color:var(--mut);display:block}
 .chk{display:flex;gap:8px;align-items:center;color:var(--ink)}.chk input{width:auto}
 h3,h4{margin:14px 0 8px}
+h4.sec{border-top:1px solid var(--line);padding-top:14px;margin-top:20px}
+.ph img{height:72px;border-radius:4px;margin:3px;border:1px solid var(--line)}
+.mut{color:var(--mut)}
 #login{max-width:360px;margin:12vh auto;background:var(--card);padding:28px;border-radius:10px;border:1px solid var(--line)}
 #login label{margin-bottom:10px}
 .err{color:var(--bad);font-size:13px;min-height:18px}
@@ -67,10 +72,12 @@ const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 const num = v => v === '' || v == null ? null : Number(v);
 const fmt = n => Number(n || 0).toLocaleString('en-US', {maximumFractionDigits: 1});
 const today = () => new Date().toISOString().slice(0, 10);
+const days = d => (Date.now() - new Date(d)) / 864e5;
 
 const STAGES = [['New Lead','عميل جديد'],['Contacted','تم التواصل'],['Qualified Lead','عميل مؤهل'],['Technical Data Collection','جمع البيانات الفنية'],['Site Survey','معاينة'],['Quotation Preparation','إعداد العرض'],['Quotation Sent','تم إرسال العرض'],['Negotiation','تفاوض'],['Won','تم التعاقد'],['Lost','خسارة']];
 const SN = Object.fromEntries(STAGES);
 const idx = s => STAGES.findIndex(x => x[0] === s);
+const PROB = {'New Lead':.05,'Contacted':.1,'Qualified Lead':.2,'Technical Data Collection':.3,'Site Survey':.4,'Quotation Preparation':.5,'Quotation Sent':.6,'Negotiation':.75};
 const SOURCES = ['Facebook Ads','Facebook Organic','Website','Google Ads','Referrals','Existing Customers','Exhibitions','Direct Sales','WhatsApp','Other'];
 const LOST = ['Price Too High','Competitor Selected','Customer Postponed','No Budget','Technical Mismatch','No Response','Project Cancelled','Financing Issues','Other'];
 const SCORE = ['لديه احتياج فعلي','لديه ميزانية مناسبة','صاحب القرار','موعد الشراء قريب','لديه بيانات فنية واضحة'];
@@ -80,12 +87,24 @@ const DYN = {
   Industrial: [['loads','الأحمال'],['hours','ساعات التشغيل'],['feed','نوع التغذية'],['energy','استهلاك الطاقة (kWh)']],
   'BESS / Other': [['kwh','سعة التخزين المطلوبة (kWh)'],['charge_kw','قدرة الشحن/التفريغ (kW)'],['backup_hours','مدة Backup']]
 };
-const ACT = ['Call','WhatsApp','Meeting','Visit'];
-const QST = ['Draft','Sent','Revised','Accepted','Rejected'];
+const ACT = ['Call','WhatsApp','Meeting','Visit'], QST = ['Draft','Sent','Revised','Accepted','Rejected'];
+const MN = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const TN = {customers:'عميل',requests:'طلب',quotations:'عرض سعر',contracts:'عقد',payments:'دفعة',site_surveys:'معاينة'};
 
-let me = null, view = 'dash', D = {leads: [], acts: [], quotes: [], people: []};
+let me = null, view = 'dash', repYear = new Date().getFullYear(), tMonth = today().slice(0, 7);
+let D = {customers: [], requests: [], acts: [], quotes: [], surveys: [], contracts: [], payments: [], handovers: [], targets: [], people: []};
 const who = id => (D.people.find(p => p.id === id) || {}).full_name || '-';
+const cu = id => D.customers.find(c => c.id === id) || {};
+const rq = id => D.requests.find(r => r.id === id) || {};
+const cn = r => cu(r.customer_id).name || '-';
+const rv = r => (D.quotes.find(q => q.request_id === r.id) || {}).final_value || r.budget || 0;
 const canAll = () => ['leader','manager','technical','finance','operations','admin'].includes(me?.role);
+const canEdit = () => ['leader','manager','admin'].includes(me?.role);
+const wa = (p, t) => { let n = String(p || '').replace(/\D/g, ''); if (n.startsWith('0')) n = '20' + n.slice(1); else if (n.length === 10 && n[0] === '1') n = '20' + n; return n ? `https://wa.me/${n}?text=${encodeURIComponent(t)}` : ''; };
+const waBtn = (p, t) => { const h = wa(p, t); return h ? `<a class="btn alt sm" target="_blank" rel="noopener" onclick="event.stopPropagation()" href="${h}">واتساب</a>` : ''; };
+const bind = (sel, fn) => { const el = $(sel); if (el) el.onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target); try { await fn(Object.fromEntries(fd), fd); } catch (x) { alert(x.message || x); } }; };
+const ins = async (t, row) => { const r = await db.from(t).insert(row); if (r.error) throw r.error; };
+const info = a => a.map(([k, v]) => `<div><small class="mut">${k}</small><br>${esc(v || '-')}</div>`).join('');
 
 // ---------- Auth ----------
 async function boot() {
@@ -98,226 +117,395 @@ function loginUI(msg = '') {
   $('#app').innerHTML = `<form id="login"><h2 style="margin-top:0"><span style="color:var(--navy)">Solar</span> <span style="color:var(--or)">Gate</span> CRM</h2>
   <label>البريد الإلكتروني<input name="e" type="email" required></label>
   <label>كلمة المرور<input name="p" type="password" minlength="6" required></label>
-  <div class="err">${esc(msg)}</div>
-  <button class="btn" style="width:100%">دخول</button>
-  <p style="font-size:12px;color:var(--mut)">الحسابات الجديدة تضيفها من Supabase > Authentication > Users.</p></form>`;
+  <div class="err">${esc(msg)}</div><button class="btn" style="width:100%">دخول</button></form>`;
   $('#login').onsubmit = async e => {
-    e.preventDefault();
-    const f = new FormData(e.target);
+    e.preventDefault(); const f = new FormData(e.target);
     const {error} = await db.auth.signInWithPassword({email: f.get('e'), password: f.get('p')});
     error ? loginUI('البريد أو كلمة المرور غير صحيحة') : boot();
   };
 }
 async function load() {
-  const [l, a, q, p] = await Promise.all([
-    db.from('leads').select('*').order('created_at', {ascending: false}),
-    db.from('activities').select('*').order('created_at', {ascending: false}),
-    db.from('quotations').select('*').order('created_at', {ascending: false}),
-    db.from('profiles').select('*')]);
-  D = {leads: l.data || [], acts: a.data || [], quotes: q.data || [], people: p.data || []};
+  const T = {customers:'customers', requests:'requests', acts:'activities', quotes:'quotations', surveys:'site_surveys', contracts:'contracts', payments:'payments', handovers:'handovers', targets:'targets', people:'profiles'};
+  const ks = Object.keys(T);
+  const res = await Promise.all(ks.map(k => db.from(T[k]).select('*').order('id', {ascending: false})));
+  ks.forEach((k, i) => D[k] = res[i].data || []);
 }
-async function refresh(openId) { await load(); render(); if (openId) openLead(openId); }
+async function refresh(openId) { await load(); render(); if (openId) openReq(openId); }
 
 // ---------- Shell ----------
+const VIEWS = {dash: () => dashV(), customers: () => custV(), requests: () => reqV(), fu: () => fuV(), quotes: () => quotesV(), fin: () => finV(), rep: () => repV(), audit: () => '<div class="box tw" id="au">جاري التحميل...</div>'};
 function shell() {
-  $('#app').innerHTML = `<header><b><span>Solar</span> <i>Gate</i></b>
-  <nav>${[['dash','لوحة الأداء'],['leads','العملاء'],['fu','المتابعات'],['quotes','عروض الأسعار']].map(([k, t]) => `<button data-v="${k}">${t}</button>`).join('')}</nav>
-  <span style="font-size:13px">${esc(me.full_name)}</span><button class="btn alt" style="color:#fff;border-color:#4a4f7a" id="out">خروج</button></header><main id="main"></main>`;
+  const tabs = [['dash','لوحة الأداء'],['customers','العملاء'],['requests','الطلبات'],['fu','المتابعات'],['quotes','عروض الأسعار'],['fin','العقود والدفعات'],['rep','التقارير'],...(canEdit() ? [['audit','سجل التعديلات']] : [])];
+  $('#app').innerHTML = `<header><b><span>Solar</span> <i>Gate</i></b><nav>${tabs.map(([k, t]) => `<button data-v="${k}">${t}</button>`).join('')}</nav>
+  <span style="font-size:13px">${esc(me.full_name)}</span><button class="btn alt sm" style="color:#fff;border-color:#4a4f7a" id="out">خروج</button></header><main id="main"></main>`;
   document.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
   $('#out').onclick = async () => { await db.auth.signOut(); me = null; loginUI(); };
   render();
 }
 function render() {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
-  $('#main').innerHTML = {dash: dashV, leads: leadsV, fu: fuV, quotes: quotesV}[view]();
-  if (view === 'leads') wireLeads();
+  $('#main').innerHTML = VIEWS[view]();
+  ({customers: wireCust, requests: wireReq, audit: loadAudit}[view] || (() => {}))();
 }
 function modal(h) { $('#modal').innerHTML = h; $('#mask').classList.add('on'); }
 function closeM() { $('#mask').classList.remove('on'); }
 $('#mask').onclick = e => { if (e.target.id === 'mask') closeM(); };
+async function delRow(t, id, what, back) {
+  if (!confirm('تأكيد حذف ' + what + '؟ لا يمكن التراجع.')) return;
+  const r = await db.from(t).delete().eq('id', id).select();
+  if (r.error) return alert(r.error.message);
+  if (!r.data.length) return alert('غير مصرح لك بالحذف');
+  closeM(); await load(); render(); if (back) openReq(back);
+}
 
 // ---------- Dashboard ----------
 function kpisFor(L) {
   const won = L.filter(x => x.status === 'Won'), lost = L.filter(x => x.status === 'Lost');
-  const ids = new Set(L.map(x => x.id));
-  const qs = D.quotes.filter(q => ids.has(q.lead_id));
+  const ids = new Set(L.map(x => x.id)), qs = D.quotes.filter(q => ids.has(q.request_id));
   const qual = L.filter(x => idx(x.status) >= 2 && x.status !== 'Lost').length;
   const rev = won.reduce((s, x) => s + (x.won_value || 0), 0);
-  const days = won.filter(x => x.closed_at).map(x => (new Date(x.closed_at) - new Date(x.created_at)) / 864e5);
-  const wq = qs.filter(q => won.some(w => w.id === q.lead_id) && q.status === 'Accepted');
-  return {
-    total: L.length, won: won.length, lost: lost.length,
-    contact: L.length ? (L.filter(x => x.status !== 'New Lead').length / L.length * 100) : 0,
-    qual, qualRate: L.length ? qual / L.length * 100 : 0,
-    quoted: new Set(qs.map(q => q.lead_id)).size,
+  const ds = won.filter(x => x.closed_at).map(x => (new Date(x.closed_at) - new Date(x.created_at)) / 864e5);
+  const wq = qs.filter(q => q.status === 'Accepted' && won.some(w => w.id === q.request_id));
+  return {total: L.length, won: won.length, lost: lost.length,
+    contact: L.length ? L.filter(x => x.status !== 'New Lead').length / L.length * 100 : 0,
+    qual, qualRate: L.length ? qual / L.length * 100 : 0, quoted: new Set(qs.map(q => q.request_id)).size,
     win: won.length + lost.length ? won.length / (won.length + lost.length) * 100 : 0,
-    conv: L.length ? won.length / L.length * 100 : 0,
-    rev, avg: won.length ? rev / won.length : 0,
-    cycle: days.length ? days.reduce((a, b) => a + b, 0) / days.length : 0,
-    kw: won.reduce((s, x) => s + (x.capacity_kw || 0), 0),
-    kwh: wq.reduce((s, q) => s + (q.battery_kwh || 0), 0),
-    open: L.filter(x => !['Won','Lost'].includes(x.status)).length
-  };
+    conv: L.length ? won.length / L.length * 100 : 0, rev, avg: won.length ? rev / won.length : 0,
+    cycle: ds.length ? ds.reduce((a, b) => a + b, 0) / ds.length : 0,
+    kw: won.reduce((s, x) => s + (x.capacity_kw || 0), 0), kwh: wq.reduce((s, q) => s + (q.battery_kwh || 0), 0),
+    open: L.filter(x => !['Won', 'Lost'].includes(x.status)).length};
 }
-const bars = (rows) => { const m = Math.max(1, ...rows.map(r => r[1])); return rows.map(([k, v]) => `<div class="bar"><span>${esc(k)}</span><em style="width:${v / m * 55}%"></em>${fmt(v)}</div>`).join('') || '<p style="color:var(--mut)">لا توجد بيانات بعد</p>'; };
+const bars = rows => { const m = Math.max(1, ...rows.map(r => r[1])); return rows.map(([k, v]) => `<div class="bar"><span>${esc(k)}</span><em style="width:${v / m * 55}%"></em>${fmt(v)}</div>`).join('') || '<p class="mut">لا توجد بيانات بعد</p>'; };
 const countBy = (L, f) => Object.entries(L.reduce((o, x) => { const k = f(x) || 'غير محدد'; o[k] = (o[k] || 0) + 1; return o; }, {})).sort((a, b) => b[1] - a[1]);
+const sumBy = (L, f, v) => Object.entries(L.reduce((o, x) => { const g = f(x) || 'غير محدد'; o[g] = (o[g] || 0) + v(x); return o; }, {})).sort((a, b) => b[1] - a[1]);
 
 function dashV() {
-  const L = D.leads, k = kpisFor(L);
-  const sumBy = f => Object.entries(L.filter(x => x.status === 'Won').reduce((o, x) => { const g = f(x) || 'غير محدد'; o[g] = (o[g] || 0) + (x.won_value || 0); return o; }, {})).sort((a, b) => b[1] - a[1]);
+  const L = D.requests, k = kpisFor(L), won = L.filter(x => x.status === 'Won');
+  const out = D.payments.reduce((s, p) => s + p.amount - (p.paid_amount || 0), 0);
   const people = [...new Set(L.map(x => x.assigned_to))];
-  return `<div class="kpis">
-   <div class="kpi"><small>إجمالي العملاء</small><div>${k.total}</div></div>
-   <div class="kpi"><small>فرص مفتوحة</small><div>${k.open}</div></div>
-   <div class="kpi"><small>عملاء مؤهلون</small><div>${k.qual}</div><small>${fmt(k.qualRate)}% من العملاء</small></div>
-   <div class="kpi"><small>وصلوا لعرض سعر</small><div>${k.quoted}</div></div>
-   <div class="kpi"><small>صفقات مغلقة</small><div>${k.won}</div></div>
-   <div class="kpi hl"><small>قيمة المبيعات (ج.م)</small><div>${fmt(k.rev)}</div></div>
-   <div class="kpi"><small>Win Rate</small><div>${fmt(k.win)}%</div><small>Won ÷ (Won + Lost)</small></div>
-   <div class="kpi"><small>Lead Conversion</small><div>${fmt(k.conv)}%</div></div>
-   <div class="kpi"><small>متوسط الصفقة</small><div>${fmt(k.avg)}</div></div>
-   <div class="kpi"><small>متوسط دورة البيع (يوم)</small><div>${fmt(k.cycle)}</div></div>
-   <div class="kpi"><small>القدرة المباعة kWp</small><div>${fmt(k.kw)}</div></div>
-   <div class="kpi"><small>البطاريات المباعة kWh</small><div>${fmt(k.kwh)}</div></div></div>
+  const K = (t, v, s = '', c = '') => `<div class="kpi ${c}"><small>${t}</small><div>${v}</div>${s ? `<small>${s}</small>` : ''}</div>`;
+  return `<div class="kpis">${K('العملاء', D.customers.length)}${K('إجمالي الطلبات', k.total)}${K('فرص مفتوحة', k.open)}${K('طلبات مؤهلة', k.qual, fmt(k.qualRate) + '% من الطلبات')}${K('وصلوا لعرض سعر', k.quoted)}${K('صفقات مغلقة', k.won)}
+   ${K('قيمة المبيعات (ج.م)', fmt(k.rev), '', 'hl')}${K('Win Rate', fmt(k.win) + '%', 'Won ÷ (Won + Lost)')}${K('Conversion', fmt(k.conv) + '%')}${K('متوسط الصفقة', fmt(k.avg))}${K('متوسط دورة البيع (يوم)', fmt(k.cycle))}
+   ${K('القدرة المباعة kWp', fmt(k.kw))}${K('البطاريات المباعة kWh', fmt(k.kwh))}${K('مستحقات متبقية (ج.م)', fmt(out), '', 'hl')}</div>
   <div class="two">
    <div class="box"><h4 style="margin-top:0">توزيع مراحل البيع</h4>${bars(STAGES.map(([s, t]) => [t, L.filter(x => x.status === s).length]))}</div>
    <div class="box"><h4 style="margin-top:0">أسباب الخسارة</h4>${bars(countBy(L.filter(x => x.status === 'Lost'), x => x.lost_reason))}</div>
-   <div class="box"><h4 style="margin-top:0">العملاء حسب المصدر</h4>${bars(countBy(L, x => x.source))}</div>
-   <div class="box"><h4 style="margin-top:0">المبيعات حسب نوع المشروع (ج.م)</h4>${bars(sumBy(x => x.project_type))}</div>
-   <div class="box"><h4 style="margin-top:0">المبيعات حسب المحافظة (ج.م)</h4>${bars(sumBy(x => x.governorate))}</div>
-   <div class="box"><h4 style="margin-top:0">العملاء حسب الأولوية</h4>${bars(countBy(L, x => x.priority))}</div></div>
-  ${canAll() ? `<div class="box tw"><h4 style="margin-top:0">مقارنة موظفي المبيعات</h4><table><tr><th>الموظف</th><th>عملاء</th><th>تواصل%</th><th>مؤهل%</th><th>صفقات</th><th>Win Rate</th><th>مبيعات</th><th>متوسط الصفقة</th></tr>
+   <div class="box"><h4 style="margin-top:0">الطلبات حسب مصدر العميل</h4>${bars(countBy(L, x => cu(x.customer_id).source))}</div>
+   <div class="box"><h4 style="margin-top:0">المبيعات حسب نوع المشروع (ج.م)</h4>${bars(sumBy(won, x => x.project_type, x => x.won_value || 0))}</div>
+   <div class="box"><h4 style="margin-top:0">المبيعات حسب المحافظة (ج.م)</h4>${bars(sumBy(won, x => cu(x.customer_id).governorate, x => x.won_value || 0))}</div>
+   <div class="box"><h4 style="margin-top:0">الطلبات حسب الأولوية</h4>${bars(countBy(L, x => x.priority))}</div></div>
+  ${canAll() ? `<div class="box tw"><h4 style="margin-top:0">مقارنة موظفي المبيعات</h4><table><tr><th>الموظف</th><th>طلبات</th><th>تواصل%</th><th>مؤهل%</th><th>صفقات</th><th>Win Rate</th><th>مبيعات</th><th>متوسط الصفقة</th></tr>
    ${people.map(p => { const s = kpisFor(L.filter(x => x.assigned_to === p)); return `<tr><td>${esc(who(p))}</td><td>${s.total}</td><td>${fmt(s.contact)}%</td><td>${fmt(s.qualRate)}%</td><td>${s.won}</td><td>${fmt(s.win)}%</td><td>${fmt(s.rev)}</td><td>${fmt(s.avg)}</td></tr>`; }).join('')}</table></div>` : ''}`;
 }
 
-// ---------- Leads ----------
-function leadsV() {
-  return `<div class="tools"><input id="q" placeholder="بحث بالاسم أو الموبايل أو الكود">
+// ---------- Customers ----------
+const fld = (n, l, v = '', t = 'text', o) => `<label>${l}${o ? `<select name="${n}">${o.map(x => `<option ${x == v ? 'selected' : ''}>${x}</option>`).join('')}</select>` : `<input name="${n}" type="${t}" value="${esc(v)}">`}</label>`;
+const assignSel = v => `<label>مسؤول المبيعات<select name="assigned_to" ${canEdit() ? '' : 'disabled'}>${D.people.map(p => `<option value="${p.id}" ${p.id === (v || me.id) ? 'selected' : ''}>${esc(p.full_name)}</option>`).join('')}</select></label>`;
+
+function custV() {
+  return `<div class="tools"><input id="q" placeholder="بحث بالاسم أو الموبايل أو الكود"><button class="btn" onclick="custForm()">+ عميل جديد</button><button class="btn alt" onclick="importUI()">استيراد من Excel</button></div>
+  <div class="box tw"><table><thead><tr><th>الكود</th><th>العميل</th><th>الموبايل</th><th>المحافظة</th><th>النوع</th><th>المصدر</th><th>الطلبات</th><th>المسؤول</th></tr></thead><tbody id="cb"></tbody></table></div>`;
+}
+function wireCust() {
+  const draw = () => {
+    const q = $('#q').value.trim().toLowerCase();
+    $('#cb').innerHTML = D.customers.filter(c => !q || [c.name, c.mobile, c.code].join(' ').toLowerCase().includes(q)).map(c =>
+      `<tr class="row" onclick="openCust(${c.id})"><td>${esc(c.code)}</td><td>${esc(c.name)}</td><td dir="ltr">${esc(c.mobile)}</td><td>${esc(c.governorate)}</td><td>${esc(c.customer_type)}</td><td>${esc(c.source)}</td><td>${D.requests.filter(r => r.customer_id === c.id).length}</td><td>${esc(who(c.assigned_to))}</td></tr>`).join('')
+      || '<tr><td colspan="8">لا يوجد عملاء. أضف عميل أو استورد ملف Excel.</td></tr>';
+  };
+  $('#q').oninput = draw; draw();
+}
+function custForm(id) {
+  const c = D.customers.find(x => x.id === id) || {};
+  modal(`<h3 style="margin-top:0">${id ? 'تعديل عميل' : 'عميل جديد'}</h3><form id="cf"><div class="grid">
+   ${fld('name', 'اسم العميل', c.name)}${fld('mobile', 'الموبايل', c.mobile, 'tel')}${fld('whatsapp', 'واتساب', c.whatsapp, 'tel')}${fld('email', 'البريد الإلكتروني', c.email, 'email')}
+   ${fld('governorate', 'المحافظة', c.governorate)}${fld('city', 'المدينة / القرية', c.city)}
+   ${fld('customer_type', 'نوع العميل', c.customer_type, 'text', ['فرد', 'شركة', 'مزرعة'])}${fld('source', 'مصدر العميل', c.source, 'text', SOURCES)}${assignSel(c.assigned_to)}</div>
+   <label style="margin-top:10px">ملاحظات<textarea name="notes" rows="2">${esc(c.notes)}</textarea></label>
+   <p><button class="btn">حفظ</button> <button type="button" class="btn alt" onclick="closeM()">إلغاء</button>${id ? ` <button type="button" class="btn alt late" onclick="delRow('customers',${id},'العميل بكل طلباته وعروضه')">حذف العميل</button>` : ''}</p></form>`);
+  bind('#cf', async f => {
+    if (!f.assigned_to) f.assigned_to = c.assigned_to || me.id;
+    const r = id ? await db.from('customers').update(f).eq('id', id) : await db.from('customers').insert(f);
+    if (r.error) throw r.error;
+    closeM(); await load(); render(); if (id) openCust(id);
+  });
+}
+function openCust(id) {
+  const c = cu(id), R = D.requests.filter(r => r.customer_id === id);
+  modal(`<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">${esc(c.name)} <small class="mut">${esc(c.code)}</small></h3><span><button class="btn alt sm" onclick="custForm(${id})">تعديل</button> <button class="btn alt sm" onclick="closeM()">إغلاق</button></span></div>
+   <div class="grid" style="margin:14px 0">${info([['الموبايل', c.mobile], ['واتساب', c.whatsapp], ['البريد', c.email], ['الموقع', [c.governorate, c.city].filter(Boolean).join(' - ')], ['النوع', c.customer_type], ['المصدر', c.source], ['المسؤول', who(c.assigned_to)]])}</div>
+   ${c.notes ? `<p class="mut">${esc(c.notes)}</p>` : ''}
+   <h4>طلبات العميل (${R.length}) <button class="btn sm" onclick="reqForm(null,${id})">+ طلب جديد</button></h4>
+   <div class="tw"><table><tr><th>الكود</th><th>المشروع</th><th>kW</th><th>المرحلة</th><th>العروض</th><th>القيمة</th></tr>
+   ${R.map(r => `<tr class="row" onclick="openReq(${r.id})"><td>${esc(r.code)}</td><td>${esc(r.project_type)}</td><td>${fmt(r.capacity_kw)}</td><td>${SN[r.status]}</td><td>${D.quotes.filter(q => q.request_id === r.id).length}</td><td>${fmt(rv(r))}</td></tr>`).join('') || '<tr><td colspan="6">لا توجد طلبات.</td></tr>'}</table></div>`);
+}
+
+// ---------- Requests ----------
+function reqV() {
+  return `<div class="tools"><input id="q" placeholder="بحث باسم العميل أو الكود">
    <select id="fs"><option value="">كل المراحل</option>${STAGES.map(([s, t]) => `<option value="${s}">${t}</option>`).join('')}</select>
    <select id="fp"><option value="">كل الأولويات</option><option>Hot</option><option>Warm</option><option>Cold</option></select>
-   <button class="btn" onclick="leadForm()">+ عميل جديد</button></div>
-   <div class="box tw"><table><thead><tr><th>الكود</th><th>العميل</th><th>الموبايل</th><th>المشروع</th><th>kW</th><th>المرحلة</th><th>الأولوية</th><th>المسؤول</th></tr></thead><tbody id="lb"></tbody></table></div>`;
+   <button class="btn" onclick="reqForm()">+ طلب جديد</button></div>
+  <div class="box tw"><table><thead><tr><th>الكود</th><th>العميل</th><th>المشروع</th><th>kW</th><th>المرحلة</th><th>الأولوية</th><th>القيمة</th><th>المسؤول</th></tr></thead><tbody id="rb"></tbody></table></div>`;
 }
-function wireLeads() {
+function wireReq() {
   const draw = () => {
     const q = $('#q').value.trim().toLowerCase(), s = $('#fs').value, p = $('#fp').value;
-    $('#lb').innerHTML = D.leads.filter(x => (!s || x.status === s) && (!p || x.priority === p) &&
-      (!q || [x.name, x.mobile, x.lead_code].join(' ').toLowerCase().includes(q)))
-      .map(x => `<tr class="row" onclick="openLead(${x.id})"><td>${esc(x.lead_code)}</td><td>${esc(x.name)}</td><td dir="ltr">${esc(x.mobile)}</td><td>${esc(x.project_type)}</td><td>${fmt(x.capacity_kw)}</td><td>${esc(SN[x.status])}</td><td><span class="tag ${x.priority}">${x.priority}</span></td><td>${esc(who(x.assigned_to))}</td></tr>`).join('')
-      || '<tr><td colspan="8">لا يوجد عملاء. اضغط «عميل جديد» للبدء.</td></tr>';
+    $('#rb').innerHTML = D.requests.filter(x => (!s || x.status === s) && (!p || x.priority === p) && (!q || (cn(x) + ' ' + x.code).toLowerCase().includes(q)))
+      .map(x => `<tr class="row" onclick="openReq(${x.id})"><td>${esc(x.code)}</td><td>${esc(cn(x))}</td><td>${esc(x.project_type)}</td><td>${fmt(x.capacity_kw)}</td><td>${SN[x.status]}</td><td><span class="tag ${x.priority}">${x.priority}</span></td><td>${fmt(rv(x))}</td><td>${esc(who(x.assigned_to))}</td></tr>`).join('')
+      || '<tr><td colspan="8">لا توجد طلبات.</td></tr>';
   };
   ['q', 'fs', 'fp'].forEach(i => $('#' + i).oninput = draw); draw();
 }
-const fld = (n, l, v = '', t = 'text', o) => `<label>${l}${o ? `<select name="${n}">${o.map(x => `<option ${x == v ? 'selected' : ''}>${x}</option>`).join('')}</select>` : `<input name="${n}" type="${t}" value="${esc(v)}">`}</label>`;
-
-function leadForm(id) {
-  const l = D.leads.find(x => x.id === id) || {}, T = l.tech || {}, sc = T.sc || [];
-  modal(`<h3 style="margin-top:0">${id ? 'تعديل بيانات العميل' : 'عميل جديد'}</h3><form id="lf"><div class="grid">
-   ${fld('name', 'اسم العميل', l.name)}${fld('mobile', 'الموبايل', l.mobile, 'tel')}${fld('whatsapp', 'واتساب', l.whatsapp, 'tel')}
-   ${fld('governorate', 'المحافظة', l.governorate)}${fld('city', 'المدينة / القرية', l.city)}
-   ${fld('customer_type', 'نوع العميل', l.customer_type, 'text', ['فرد', 'شركة', 'مزرعة'])}
-   ${fld('source', 'مصدر العميل', l.source, 'text', SOURCES)}
-   ${fld('project_type', 'نوع المشروع', l.project_type, 'text', ['', ...Object.keys(DYN)])}
-   ${fld('system_type', 'نوع النظام', l.system_type, 'text', ['', 'On-grid', 'Off-grid', 'Hybrid'])}
-   ${fld('capacity_kw', 'القدرة المطلوبة kW', l.capacity_kw, 'number')}${fld('budget', 'الميزانية', l.budget, 'number')}
-   ${fld('expected_date', 'موعد الشراء المتوقع', l.expected_date, 'date')}
-   <label>مسؤول المبيعات<select name="assigned_to" ${canAll() ? '' : 'disabled'}>${D.people.map(p => `<option value="${p.id}" ${p.id === (l.assigned_to || me.id) ? 'selected' : ''}>${esc(p.full_name)}</option>`).join('')}</select></label></div>
+function reqForm(id, cid) {
+  const l = D.requests.find(x => x.id === id) || {}, T = l.tech || {}, sc = T.sc || [], cur = l.customer_id || cid;
+  modal(`<h3 style="margin-top:0">${id ? 'تعديل الطلب' : 'طلب جديد'}</h3><form id="lf"><div class="grid">
+   <label>العميل<select name="customer_id" required><option value="">اختر العميل</option>${D.customers.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name)} — ${esc(c.mobile)}</option>`).join('')}</select></label>
+   ${fld('project_type', 'نوع المشروع', l.project_type, 'text', ['', ...Object.keys(DYN)])}${fld('system_type', 'نوع النظام', l.system_type, 'text', ['', 'On-grid', 'Off-grid', 'Hybrid'])}
+   ${fld('capacity_kw', 'القدرة المطلوبة kW', l.capacity_kw, 'number')}${fld('budget', 'الميزانية', l.budget, 'number')}${fld('expected_date', 'موعد الشراء المتوقع', l.expected_date, 'date')}${assignSel(l.assigned_to || cu(cur).assigned_to)}</div>
    <h4>بيانات فنية (حسب نوع المشروع)</h4><div class="grid" id="dyn"></div>
-   <h4>تقييم العميل (كل بند = 20 درجة)</h4>${SCORE.map((s, i) => `<label class="chk"><input type="checkbox" name="sc${i}" ${sc[i] ? 'checked' : ''}>${s}</label>`).join('')}
+   <h4>تقييم الطلب (كل بند = 20 درجة)</h4>${SCORE.map((s, i) => `<label class="chk"><input type="checkbox" name="sc${i}" ${sc[i] ? 'checked' : ''}>${s}</label>`).join('')}
    <p style="margin-top:16px"><button class="btn">حفظ</button> <button type="button" class="btn alt" onclick="closeM()">إلغاء</button></p></form>`);
-  const dyn = () => { const t = $('#lf [name=project_type]').value; $('#dyn').innerHTML = (DYN[t] || []).map(([k, n]) => fld('t_' + k, n, T[k])).join('') || '<small style="color:var(--mut)">اختر نوع المشروع لتظهر الحقول الفنية.</small>'; };
+  const dyn = () => { const t = $('#lf [name=project_type]').value; $('#dyn').innerHTML = (DYN[t] || []).map(([k, n]) => fld('t_' + k, n, T[k])).join('') || '<small class="mut">اختر نوع المشروع لتظهر الحقول الفنية.</small>'; };
   $('#lf [name=project_type]').onchange = dyn; dyn();
   $('#lf').onsubmit = async e => {
-    e.preventDefault();
-    const f = new FormData(e.target), tech = {sc: SCORE.map((_, i) => f.has('sc' + i))};
+    e.preventDefault(); const f = new FormData(e.target), tech = {sc: SCORE.map((_, i) => f.has('sc' + i))};
     for (const [k, v] of f) if (k.startsWith('t_') && v) tech[k.slice(2)] = v;
-    const score = tech.sc.filter(Boolean).length * 20;
-    const row = {name: f.get('name'), mobile: f.get('mobile'), whatsapp: f.get('whatsapp'), governorate: f.get('governorate'), city: f.get('city'),
-      customer_type: f.get('customer_type'), source: f.get('source'), project_type: f.get('project_type') || null, system_type: f.get('system_type') || null,
-      capacity_kw: num(f.get('capacity_kw')), budget: num(f.get('budget')), expected_date: f.get('expected_date') || null,
-      tech, score, priority: score >= 80 ? 'Hot' : score >= 50 ? 'Warm' : 'Cold'};
-    if (canAll()) row.assigned_to = f.get('assigned_to');
-    const r = id ? await db.from('leads').update(row).eq('id', id) : await db.from('leads').insert(row);
-    if (r.error) return alert('تعذر الحفظ: ' + r.error.message);
-    closeM(); refresh(id);
+    const score = tech.sc.filter(Boolean).length * 20, cidv = +f.get('customer_id');
+    if (!cidv) return alert('اختر العميل');
+    const row = {customer_id: cidv, project_type: f.get('project_type') || null, system_type: f.get('system_type') || null, capacity_kw: num(f.get('capacity_kw')), budget: num(f.get('budget')), expected_date: f.get('expected_date') || null, tech, score, priority: score >= 80 ? 'Hot' : score >= 50 ? 'Warm' : 'Cold'};
+    row.assigned_to = canEdit() ? f.get('assigned_to') : (l.assigned_to || cu(cidv).assigned_to || me.id);
+    const r = id ? await db.from('requests').update(row).eq('id', id).select().single() : await db.from('requests').insert(row).select().single();
+    if (r.error) return alert(r.error.message);
+    closeM(); await load(); render(); openReq(r.data.id);
   };
 }
 
-function openLead(id) {
-  const l = D.leads.find(x => x.id === id); if (!l) return;
-  const A = D.acts.filter(x => x.lead_id === id), Q = D.quotes.filter(x => x.lead_id === id);
-  const info = [['الكود', l.lead_code], ['الموبايل', l.mobile], ['واتساب', l.whatsapp], ['الموقع', [l.governorate, l.city].filter(Boolean).join(' - ')], ['المصدر', l.source], ['المشروع', [l.project_type, l.system_type, l.capacity_kw && l.capacity_kw + ' kW'].filter(Boolean).join(' / ')], ['الميزانية', l.budget && fmt(l.budget)], ['المسؤول', who(l.assigned_to)], ['Score', l.score + ' (' + l.priority + ')']]
-    .map(([k, v]) => `<div><small style="color:var(--mut)">${k}</small><br>${esc(v || '-')}</div>`).join('');
-  modal(`<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">${esc(l.name)}</h3><span><button class="btn alt" onclick="leadForm(${id})">تعديل</button> <button class="btn alt" onclick="closeM()">إغلاق</button></span></div>
-   <div class="grid" style="margin:14px 0">${info}</div>
-   <h4>المرحلة</h4><div class="grid" style="align-items:end">
+const payState = p => (p.paid_amount || 0) >= p.amount ? ['مدفوعة', 'okc'] : p.due_date && p.due_date < today() ? ['متأخرة', 'late'] : ['مستحقة', ''];
+
+function openReq(id) {
+  const l = rq(id); if (!l.id) return;
+  const c = cu(l.customer_id), A = D.acts.filter(x => x.request_id === id), Q = D.quotes.filter(x => x.request_id === id);
+  const S = D.surveys.filter(x => x.request_id === id), C = D.contracts.find(x => x.request_id === id), H = D.handovers.find(x => x.request_id === id);
+  const P = C ? D.payments.filter(p => p.contract_id === C.id).sort((a, b) => (a.due_date || '').localeCompare(b.due_date || '')) : [];
+  const accQ = Q.find(q => q.status === 'Accepted');
+  const paidSum = P.reduce((s, p) => s + (p.paid_amount || 0), 0), schedSum = P.reduce((s, p) => s + p.amount, 0);
+  const qn = 1 + Math.max(0, ...Q.map(q => +String(q.quote_number).split('-V').pop() || 0));
+  const chk = [['عقد', !!C], ['عرض سعر مقبول', !!accQ], ['معاينة فنية', S.length > 0], ['جدول الدفعات', P.length > 0], ['الدفعة المقدمة مدفوعة', paidSum > 0]];
+  modal(`<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">${esc(l.code)} · <a href="#" onclick="openCust(${l.customer_id});return false">${esc(c.name)}</a></h3>
+   <span><button class="btn alt sm" onclick="reqForm(${id})">تعديل</button> <button class="btn alt sm" onclick="closeM()">إغلاق</button></span></div>
+   <div class="grid" style="margin:14px 0">${info([['الموبايل', c.mobile], ['الموقع', [c.governorate, c.city].filter(Boolean).join(' - ')], ['المشروع', [l.project_type, l.system_type, l.capacity_kw && l.capacity_kw + ' kW'].filter(Boolean).join(' / ')], ['الميزانية', l.budget && fmt(l.budget)], ['المسؤول', who(l.assigned_to)], ['Score', l.score + ' (' + l.priority + ')']])}</div>
+
+   <h4 class="sec">المرحلة</h4><div class="grid" style="align-items:end">
     <label>المرحلة الحالية<select id="st">${STAGES.map(([s, t]) => `<option value="${s}" ${s === l.status ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label id="lr" style="display:${l.status === 'Lost' ? 'block' : 'none'}">سبب الخسارة<select id="lrs">${LOST.map(x => `<option ${x === l.lost_reason ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-    <label id="wv" style="display:${l.status === 'Won' ? 'block' : 'none'}">قيمة الصفقة (ج.م)<input id="wvv" type="number" value="${l.won_value ?? ''}"></label>
+    <label id="wv" style="display:${l.status === 'Won' ? 'block' : 'none'}">قيمة الصفقة (ج.م)<input id="wvv" type="number" value="${l.won_value ?? accQ?.final_value ?? ''}"></label>
     <button class="btn" id="sv">حفظ المرحلة</button></div>
-   <h4>سجل المتابعات</h4>
-   ${A.map(a => `<div style="border-inline-start:3px solid var(--or);padding:2px 10px;margin:6px 0"><b>${esc(a.type)}</b> · ${a.created_at.slice(0, 10)} · ${esc(who(a.user_id))}<br>${esc(a.result || '')} ${a.feedback ? '— ' + esc(a.feedback) : ''}${a.next_followup ? `<br><small>المتابعة القادمة: ${a.next_followup} — ${esc(a.next_action || '')}</small>` : ''}</div>`).join('') || '<small style="color:var(--mut)">لا توجد متابعات مسجلة بعد.</small>'}
+   <small class="mut">لا يمكن نقل الطلب لمرحلة جديدة قبل تسجيل نشاط بعد آخر نقل (الخسارة مستثناة).</small>
+
+   <h4 class="sec">سجل المتابعات</h4>
+   ${A.map(a => `<div style="border-inline-start:3px solid var(--or);padding:2px 10px;margin:6px 0"><b>${esc(a.type)}</b> · ${a.created_at.slice(0, 10)} · ${esc(who(a.user_id))} <a href="#" class="late" onclick="delRow('activities',${a.id},'النشاط',${id});return false">حذف</a><br>${esc(a.result || '')} ${a.feedback ? '— ' + esc(a.feedback) : ''}${a.next_followup ? `<br><small>المتابعة القادمة: ${a.next_followup} — ${esc(a.next_action || '')}</small>` : ''}</div>`).join('') || '<small class="mut">لا توجد متابعات بعد.</small>'}
    <form id="af" class="grid" style="margin-top:10px">${fld('type', 'نوع النشاط', '', 'text', ACT)}${fld('result', 'نتيجة التواصل')}${fld('feedback', 'رد فعل العميل')}${fld('next_followup', 'المتابعة القادمة', '', 'date')}${fld('next_action', 'الإجراء القادم')}<button class="btn" style="align-self:end">تسجيل نشاط</button></form>
-   <h4>عروض الأسعار</h4>
-   ${Q.length ? `<div class="tw"><table><tr><th>الرقم</th><th>kW</th><th>kWh</th><th>النهائي</th><th>الربح</th><th>الحالة</th></tr>${Q.map(q => `<tr><td>${esc(q.quote_number)}</td><td>${fmt(q.capacity_kw)}</td><td>${fmt(q.battery_kwh)}</td><td>${fmt(q.final_value)}</td><td>${fmt(q.profit)}</td><td><select onchange="qStatus(${q.id},this.value,${id})">${QST.map(s => `<option ${s === q.status ? 'selected' : ''}>${s}</option>`).join('')}</select></td></tr>`).join('')}</table></div>` : '<small style="color:var(--mut)">لا توجد عروض بعد.</small>'}
-   <form id="qf" class="grid" style="margin-top:10px">${fld('capacity_kw', 'القدرة kW', l.capacity_kw, 'number')}${fld('panel_brand', 'نوع الألواح')}${fld('inverter_brand', 'نوع الإنفرتر')}${fld('battery_kwh', 'البطاريات kWh', '', 'number')}${fld('total_value', 'إجمالي العرض', '', 'number')}${fld('discount', 'الخصم', 0, 'number')}${fld('cost', 'التكلفة', '', 'number')}${fld('validity_days', 'الصلاحية (يوم)', 15, 'number')}<button class="btn" style="align-self:end">إضافة عرض</button></form>`);
+
+   <h4 class="sec">عروض الأسعار (${Q.length})</h4>
+   ${Q.length ? `<div class="tw"><table><tr><th>الرقم</th><th>kW</th><th>kWh</th><th>النهائي</th><th>الربح</th><th>الحالة</th><th></th></tr>${Q.map(q => `<tr><td>${esc(q.quote_number)}</td><td>${fmt(q.capacity_kw)}</td><td>${fmt(q.battery_kwh)}</td><td>${fmt(q.final_value)}</td><td>${fmt(q.profit)}</td><td><select onchange="qStatus(${q.id},this.value,${id})">${QST.map(s => `<option ${s === q.status ? 'selected' : ''}>${s}</option>`).join('')}</select></td><td><button class="btn alt sm late" onclick="delRow('quotations',${q.id},'عرض السعر ${esc(q.quote_number)}',${id})">حذف</button></td></tr>`).join('')}</table></div>` : '<small class="mut">لا توجد عروض بعد.</small>'}
+   <form id="qf" class="grid" style="margin-top:10px">${fld('capacity_kw', 'القدرة kW', l.capacity_kw, 'number')}${fld('panel_brand', 'نوع الألواح')}${fld('inverter_brand', 'نوع الإنفرتر')}${fld('battery_kwh', 'البطاريات kWh', '', 'number')}${fld('total_value', 'إجمالي العرض', '', 'number')}${fld('discount', 'الخصم', 0, 'number')}${fld('cost', 'التكلفة', '', 'number')}${fld('validity_days', 'الصلاحية (يوم)', 15, 'number')}<button class="btn" style="align-self:end">إضافة عرض</button></form>
+
+   <h4 class="sec">المعاينة الفنية (${S.length})</h4>
+   ${S.map(s => `<div class="box" style="margin:8px 0"><b>${s.survey_date || ''}</b> · ${esc(s.engineer)} · ${esc(s.location)} · <b>${esc(s.result)}</b> <a href="#" class="late" onclick="delSurvey(${s.id},${id});return false">حذف</a>
+     <br><small class="mut">${esc([s.available_space && 'المساحة: ' + s.available_space, s.site_condition && 'الحالة: ' + s.site_condition, s.panel_condition && 'لوحة الكهرباء: ' + s.panel_condition, s.power_source && 'المصدر: ' + s.power_source, s.gps && 'GPS: ' + s.gps].filter(Boolean).join(' | '))}</small>
+     ${s.notes ? `<br>${esc(s.notes)}` : ''}<div class="ph" data-p="${esc(JSON.stringify(s.photos || []))}"></div></div>`).join('')}
+   <form id="sf"><div class="grid">${fld('survey_date', 'تاريخ المعاينة', today(), 'date')}${fld('engineer', 'مهندس المعاينة', me.full_name)}${fld('location', 'موقع المشروع')}${fld('gps', 'GPS (اختياري)')}${fld('available_space', 'المساحة المتاحة')}${fld('site_condition', 'حالة السطح / الأرض')}${fld('panel_condition', 'حالة لوحة الكهرباء')}${fld('power_source', 'مصدر الطاقة الحالي')}${fld('result', 'نتيجة المعاينة', '', 'text', ['مناسب', 'يحتاج تعديلات', 'غير مناسب'])}</div>
+    <label style="margin-top:8px">ملاحظات فنية<textarea name="notes" rows="2"></textarea></label><label style="margin-top:8px">صور (يمكن اختيار أكثر من صورة)<input type="file" name="files" accept="image/*" multiple></label>
+    <p><button class="btn">إضافة معاينة</button></p></form>
+
+   <h4 class="sec">العقد والدفعات</h4>
+   ${C ? `<div class="grid">${info([['رقم العقد', C.contract_no], ['التاريخ', C.contract_date], ['قيمة العقد', fmt(C.value)], ['التسليم المتوقع', C.delivery_date], ['المدفوع', fmt(paidSum)], ['المتبقي من العقد', fmt(C.value - paidSum)]])}</div>
+    <div class="tw"><table><tr><th>الدفعة</th><th>الاستحقاق</th><th>المبلغ</th><th>المدفوع</th><th>الحالة</th><th></th></tr>${P.map(p => { const [t, k] = payState(p); return `<tr><td>${esc(p.label)}</td><td>${p.due_date || ''}</td><td>${fmt(p.amount)}</td><td>${fmt(p.paid_amount)}</td><td class="${k}">${t}</td><td><button class="btn alt sm" onclick="recordPay(${p.id},${id})">تسجيل دفعة</button> <button class="btn alt sm late" onclick="delRow('payments',${p.id},'الدفعة',${id})">حذف</button></td></tr>`; }).join('')}</table></div>
+    ${schedSum !== C.value ? `<small class="late">مجموع جدول الدفعات (${fmt(schedSum)}) لا يساوي قيمة العقد (${fmt(C.value)})</small>` : ''}
+    <form id="pf" class="grid" style="margin-top:10px">${fld('label', 'اسم الدفعة', 'دفعة مقدمة')}${fld('due_date', 'تاريخ الاستحقاق', '', 'date')}${fld('amount', 'المبلغ', '', 'number')}<button class="btn" style="align-self:end">إضافة دفعة</button></form>
+    <p><button class="btn alt sm late" onclick="delRow('contracts',${C.id},'العقد وجدول دفعاته',${id})">حذف العقد</button></p>`
+   : `<form id="kf" class="grid">${fld('contract_no', 'رقم العقد', 'CT-' + l.code)}${fld('contract_date', 'تاريخ العقد', today(), 'date')}${fld('value', 'قيمة العقد', l.won_value ?? accQ?.final_value ?? '', 'number')}${fld('delivery_date', 'موعد التسليم المتوقع', '', 'date')}<button class="btn" style="align-self:end">إنشاء العقد</button></form>`}
+
+   ${l.status === 'Won' ? `<h4 class="sec">تسليم المشروع للتنفيذ (Handover)</h4>
+   <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px">${chk.map(([t, ok]) => `<span class="${ok ? 'okc' : 'late'}">${ok ? '✓' : '✗'} ${t}</span>`).join('')}</div>
+   <form id="hf"><div class="grid">${fld('status', 'حالة التسليم', H?.status || 'Pending', 'text', ['Pending', 'Received by Operations', 'In Progress', 'Completed'])}${fld('expected_delivery', 'موعد التسليم المتوقع', H?.expected_delivery || C?.delivery_date || '', 'date')}</div>
+    <label style="margin-top:8px">قائمة المواد BOM<textarea name="bom" rows="3">${esc(H?.bom)}</textarea></label><label style="margin-top:8px">ملاحظات المبيعات للتنفيذ<textarea name="sales_notes" rows="2">${esc(H?.sales_notes)}</textarea></label>
+    <p><button class="btn">حفظ بيانات التسليم</button></p></form>` : ''}
+
+   <p style="margin-top:20px"><button class="btn alt sm late" onclick="delRow('requests',${id},'الطلب بكل عروضه وسجلاته')">حذف الطلب</button></p>`);
+
   $('#st').onchange = e => { $('#lr').style.display = e.target.value === 'Lost' ? 'block' : 'none'; $('#wv').style.display = e.target.value === 'Won' ? 'block' : 'none'; };
   $('#sv').onclick = async () => {
     const s = $('#st').value, row = {status: s};
     if (s === 'Lost') row.lost_reason = $('#lrs').value;
     if (s === 'Won') { row.won_value = num($('#wvv').value); if (!row.won_value) return alert('أدخل قيمة الصفقة'); }
     if (['Won', 'Lost'].includes(s)) row.closed_at = new Date().toISOString();
-    const r = await db.from('leads').update(row).eq('id', id);
+    const r = await db.from('requests').update(row).eq('id', id);
     r.error ? alert(r.error.message) : refresh(id);
   };
-  $('#af').onsubmit = async e => {
-    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-    f.next_followup = f.next_followup || null; f.lead_id = id;
-    const r = await db.from('activities').insert(f);
-    if (r.error) return alert(r.error.message);
-    if (l.status === 'New Lead') await db.from('leads').update({status: 'Contacted'}).eq('id', id);
+  bind('#af', async f => {
+    f.next_followup = f.next_followup || null; f.request_id = id; await ins('activities', f);
+    if (l.status === 'New Lead') await db.from('requests').update({status: 'Contacted'}).eq('id', id);
     refresh(id);
-  };
-  $('#qf').onsubmit = async e => {
-    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+  });
+  bind('#qf', async f => {
     ['capacity_kw', 'battery_kwh', 'total_value', 'discount', 'cost', 'validity_days'].forEach(k => f[k] = num(f[k]) ?? 0);
-    f.lead_id = id; f.system_type = l.system_type; f.quote_number = `${l.lead_code}-V${Q.length + 1}`;
-    const r = await db.from('quotations').insert(f);
-    r.error ? alert(r.error.message) : refresh(id);
-  };
+    Object.assign(f, {request_id: id, system_type: l.system_type, quote_number: `${l.code}-V${qn}`}); await ins('quotations', f); refresh(id);
+  });
+  bind('#sf', async (f, fd) => {
+    const {files, ...row} = f, paths = [];
+    for (const file of fd.getAll('files')) {
+      if (!file.size) continue;
+      const p = `${id}/${Date.now()}-${paths.length}.${(file.name.split('.').pop() || 'jpg').toLowerCase()}`;
+      const u = await db.storage.from('survey-photos').upload(p, file, {contentType: file.type}); if (u.error) throw u.error; paths.push(p);
+    }
+    row.survey_date = row.survey_date || null; Object.assign(row, {request_id: id, photos: paths}); await ins('site_surveys', row); refresh(id);
+  });
+  bind('#kf', async f => { f.value = num(f.value) ?? 0; f.delivery_date = f.delivery_date || null; f.request_id = id; await ins('contracts', f); refresh(id); });
+  bind('#pf', async f => { f.amount = num(f.amount) ?? 0; f.due_date = f.due_date || null; f.contract_id = C.id; await ins('payments', f); refresh(id); });
+  bind('#hf', async f => {
+    f.expected_delivery = f.expected_delivery || null; f.request_id = id;
+    const r = await db.from('handovers').upsert(f, {onConflict: 'request_id'}); if (r.error) throw r.error; refresh(id);
+  });
+  loadPhotos();
 }
-async function qStatus(qid, s, lid) { await db.from('quotations').update({status: s}).eq('id', qid); refresh(lid); }
+async function loadPhotos() {
+  for (const el of document.querySelectorAll('.ph')) {
+    const paths = JSON.parse(el.dataset.p || '[]'); if (!paths.length) continue;
+    const {data} = await db.storage.from('survey-photos').createSignedUrls(paths, 3600);
+    el.innerHTML = (data || []).filter(x => x.signedUrl).map(x => `<a href="${x.signedUrl}" target="_blank" rel="noopener"><img src="${x.signedUrl}" alt="صورة المعاينة"></a>`).join('');
+  }
+}
+async function delSurvey(sid, rid) {
+  const s = D.surveys.find(x => x.id === sid);
+  if (!confirm('حذف المعاينة وصورها؟')) return;
+  if (s?.photos?.length) await db.storage.from('survey-photos').remove(s.photos);
+  const r = await db.from('site_surveys').delete().eq('id', sid).select(); if (r.error) return alert(r.error.message);
+  refresh(rid);
+}
+async function qStatus(qid, s, rid) { const r = await db.from('quotations').update({status: s}).eq('id', qid); if (r.error) alert(r.error.message); refresh(rid); }
+async function recordPay(pid, rid) {
+  const p = D.payments.find(x => x.id === pid), left = p.amount - (p.paid_amount || 0);
+  const a = num(prompt('المبلغ المدفوع (ج.م)', left)); if (!a) return;
+  const r = await db.from('payments').update({paid_amount: (p.paid_amount || 0) + a, paid_date: today()}).eq('id', pid);
+  if (r.error) return alert(r.error.message);
+  rid ? refresh(rid) : (await load(), render());
+}
 
 // ---------- Follow-ups ----------
 function fuV() {
-  const open = D.leads.filter(l => !['Won', 'Lost'].includes(l.status));
-  const last = {}; D.acts.forEach(a => { if (!last[a.lead_id]) last[a.lead_id] = a; });
-  const due = open.map(l => ({l, a: last[l.id]})).filter(x => x.a?.next_followup).sort((x, y) => x.a.next_followup.localeCompare(y.a.next_followup));
-  const t = today();
-  const stale = open.filter(l => !last[l.id] && l.status !== 'New Lead' || last[l.id] && (Date.now() - new Date(last[l.id].created_at)) / 864e5 > 7);
-  const fresh = open.filter(l => l.status === 'New Lead' && !last[l.id] && Date.now() - new Date(l.created_at) > 864e5);
-  const sent = D.quotes.filter(q => q.status === 'Sent' && Date.now() - new Date(q.created_at) > 3 * 864e5);
-  const list = (arr, f) => arr.length ? arr.map(f).join('') : '<small style="color:var(--mut)">لا يوجد</small>';
-  const item = (l, txt, cls = '') => `<div style="padding:5px 0;border-bottom:1px solid var(--line);cursor:pointer" onclick="openLead(${l.id})"><b>${esc(l.name)}</b> <small>${esc(l.lead_code)} · ${esc(who(l.assigned_to))}</small><br><span class="${cls}">${txt}</span></div>`;
-  return `<div class="two">
-   <div class="box"><h4 style="margin-top:0">متابعات مستحقة ومتأخرة</h4>${list(due.filter(x => x.a.next_followup <= t), x => item(x.l, `${x.a.next_followup} — ${esc(x.a.next_action || x.a.type)}`, x.a.next_followup < t ? 'late' : ''))}</div>
-   <div class="box"><h4 style="margin-top:0">متابعات قادمة</h4>${list(due.filter(x => x.a.next_followup > t), x => item(x.l, `${x.a.next_followup} — ${esc(x.a.next_action || x.a.type)}`))}</div>
-   <div class="box"><h4 style="margin-top:0">عملاء جدد لم يتم التواصل معهم (+24 ساعة)</h4>${list(fresh, l => item(l, 'سُجّل في ' + l.created_at.slice(0, 10), 'late'))}</div>
-   <div class="box"><h4 style="margin-top:0">بدون متابعة منذ 7 أيام</h4>${list(stale, l => item(l, SN[l.status], 'late'))}</div>
-   <div class="box"><h4 style="margin-top:0">عروض أُرسلت ولم يصل رد (+3 أيام)</h4>${list(sent, q => { const l = D.leads.find(x => x.id === q.lead_id); return l ? item(l, esc(q.quote_number) + ' — ' + fmt(q.final_value), 'late') : ''; })}</div></div>`;
+  const open = D.requests.filter(r => !['Won', 'Lost'].includes(r.status)), t = today();
+  const last = {}; D.acts.forEach(a => { if (!last[a.request_id]) last[a.request_id] = a; });
+  const due = open.map(r => ({r, a: last[r.id]})).filter(x => x.a?.next_followup).sort((x, y) => x.a.next_followup.localeCompare(y.a.next_followup));
+  const now = due.filter(x => x.a.next_followup <= t);
+  const stale = open.filter(r => last[r.id] ? days(last[r.id].created_at) > 7 : r.status !== 'New Lead');
+  const fresh = open.filter(r => r.status === 'New Lead' && !last[r.id] && days(r.created_at) > 1);
+  const sent = D.quotes.filter(q => q.status === 'Sent' && days(q.created_at) > 3);
+  const list = (arr, f) => arr.length ? arr.map(f).join('') : '<small class="mut">لا يوجد</small>';
+  const item = (r, txt, cls = '', msg = '') => { const c = cu(r.customer_id); return `<div style="padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer" onclick="openReq(${r.id})"><b>${esc(c.name)}</b> <small class="mut">${esc(r.code)} · ${esc(who(r.assigned_to))}</small> ${waBtn(c.whatsapp || c.mobile, msg || `أهلاً ${c.name}، معاك فريق Solar Gate بخصوص طلبك (${r.code}). حابين نتابع معاك.`)}<br><span class="${cls}">${txt}</span></div>`; };
+  const body = now.map(x => `${cn(x.r)} (${x.r.code}) - ${x.a.next_followup} - ${x.a.next_action || x.a.type}`).join('\n') || 'لا توجد متابعات مستحقة';
+  return `<div class="tools"><a class="btn alt" href="mailto:?subject=${encodeURIComponent('متابعات Solar Gate بتاريخ ' + t)}&body=${encodeURIComponent(body)}">إرسال ملخص المتابعات بالبريد</a></div><div class="two">
+   <div class="box"><h4 style="margin-top:0">متابعات مستحقة ومتأخرة (${now.length})</h4>${list(now, x => item(x.r, `${x.a.next_followup} — ${esc(x.a.next_action || x.a.type)}`, x.a.next_followup < t ? 'late' : ''))}</div>
+   <div class="box"><h4 style="margin-top:0">متابعات قادمة</h4>${list(due.filter(x => x.a.next_followup > t), x => item(x.r, `${x.a.next_followup} — ${esc(x.a.next_action || x.a.type)}`))}</div>
+   <div class="box"><h4 style="margin-top:0">طلبات جديدة بدون تواصل (+24 ساعة)</h4>${list(fresh, r => item(r, 'سُجّل في ' + r.created_at.slice(0, 10), 'late'))}</div>
+   <div class="box"><h4 style="margin-top:0">بدون متابعة منذ 7 أيام</h4>${list(stale, r => item(r, SN[r.status], 'late'))}</div>
+   <div class="box"><h4 style="margin-top:0">عروض أُرسلت بدون رد (+3 أيام)</h4>${list(sent, q => { const r = rq(q.request_id); return r.id ? item(r, esc(q.quote_number) + ' — ' + fmt(q.final_value), 'late', `أهلاً ${cn(r)}، حابين نعرف رأيك في عرض السعر ${q.quote_number}.`) : ''; })}</div></div>`;
 }
 
 // ---------- Quotations ----------
 function quotesV() {
   const Q = D.quotes, acc = Q.filter(q => q.status === 'Accepted').length, sent = Q.filter(q => q.status !== 'Draft').length;
   const avg = f => Q.length ? Q.reduce((s, q) => s + (f(q) || 0), 0) / Q.length : 0;
-  return `<div class="kpis"><div class="kpi"><small>إجمالي العروض</small><div>${Q.length}</div></div>
-   <div class="kpi"><small>نسبة القبول</small><div>${sent ? fmt(acc / sent * 100) : 0}%</div></div>
-   <div class="kpi"><small>متوسط قيمة العرض</small><div>${fmt(avg(q => q.final_value))}</div></div>
-   <div class="kpi"><small>متوسط الخصم</small><div>${fmt(avg(q => q.discount))}</div></div>
-   <div class="kpi"><small>متوسط الربح المتوقع</small><div>${fmt(avg(q => q.profit))}</div></div></div>
-   <div class="box tw"><table><tr><th>الرقم</th><th>العميل</th><th>المسؤول</th><th>kW</th><th>kWh</th><th>الإجمالي</th><th>الخصم</th><th>النهائي</th><th>الربح</th><th>الحالة</th></tr>
-   ${Q.map(q => { const l = D.leads.find(x => x.id === q.lead_id) || {}; return `<tr class="row" onclick="openLead(${q.lead_id})"><td>${esc(q.quote_number)}</td><td>${esc(l.name)}</td><td>${esc(who(q.user_id))}</td><td>${fmt(q.capacity_kw)}</td><td>${fmt(q.battery_kwh)}</td><td>${fmt(q.total_value)}</td><td>${fmt(q.discount)}</td><td>${fmt(q.final_value)}</td><td>${fmt(q.profit)}</td><td>${q.status}</td></tr>`; }).join('') || '<tr><td colspan="10">أضف عروض الأسعار من داخل صفحة العميل.</td></tr>'}</table></div>`;
+  return `<div class="kpis"><div class="kpi"><small>إجمالي العروض</small><div>${Q.length}</div></div><div class="kpi"><small>نسبة القبول</small><div>${sent ? fmt(acc / sent * 100) : 0}%</div></div>
+   <div class="kpi"><small>متوسط قيمة العرض</small><div>${fmt(avg(q => q.final_value))}</div></div><div class="kpi"><small>متوسط الخصم</small><div>${fmt(avg(q => q.discount))}</div></div><div class="kpi"><small>متوسط الربح المتوقع</small><div>${fmt(avg(q => q.profit))}</div></div></div>
+   <div class="box tw"><table><tr><th>الرقم</th><th>العميل</th><th>المسؤول</th><th>kW</th><th>kWh</th><th>الإجمالي</th><th>الخصم</th><th>النهائي</th><th>الربح</th><th>الحالة</th><th></th></tr>
+   ${Q.map(q => { const r = rq(q.request_id); return `<tr class="row" onclick="openReq(${q.request_id})"><td>${esc(q.quote_number)}</td><td>${esc(cn(r))}</td><td>${esc(who(q.user_id))}</td><td>${fmt(q.capacity_kw)}</td><td>${fmt(q.battery_kwh)}</td><td>${fmt(q.total_value)}</td><td>${fmt(q.discount)}</td><td>${fmt(q.final_value)}</td><td>${fmt(q.profit)}</td><td>${q.status}</td><td><button class="btn alt sm late" onclick="event.stopPropagation();delRow('quotations',${q.id},'عرض السعر')">حذف</button></td></tr>`; }).join('') || '<tr><td colspan="11">أضف عروض الأسعار من داخل صفحة الطلب.</td></tr>'}</table></div>`;
+}
+
+// ---------- Contracts & payments ----------
+function finV() {
+  const P = D.payments, t = today(), left = p => p.amount - (p.paid_amount || 0);
+  const tot = P.reduce((s, p) => s + p.amount, 0), pd = P.reduce((s, p) => s + (p.paid_amount || 0), 0);
+  const od = P.filter(p => p.due_date && p.due_date < t && left(p) > 0).reduce((s, p) => s + left(p), 0);
+  const pend = P.filter(p => left(p) > 0).sort((a, b) => (a.due_date || '9').localeCompare(b.due_date || '9'));
+  const K = (a, b) => `<div class="kpi"><small>${a}</small><div>${fmt(b)}</div></div>`;
+  return `<div class="kpis">${K('عقود', D.contracts.length)}${K('قيمة العقود (ج.م)', D.contracts.reduce((s, c) => s + c.value, 0))}${K('إجمالي الدفعات المجدولة', tot)}${K('المحصّل', pd)}${K('المتبقي', tot - pd)}<div class="kpi hl"><small>متأخر السداد</small><div>${fmt(od)}</div></div></div>
+  <div class="box tw"><h4 style="margin-top:0">الدفعات غير المسددة</h4><table><tr><th>العميل</th><th>الطلب</th><th>الدفعة</th><th>الاستحقاق</th><th>المبلغ</th><th>المتبقي</th><th></th></tr>
+  ${pend.map(p => { const c = D.contracts.find(x => x.id === p.contract_id) || {}, r = rq(c.request_id), cs = cu(r.customer_id), late = p.due_date && p.due_date < t;
+    return `<tr class="row" onclick="openReq(${c.request_id})"><td>${esc(cs.name)}</td><td>${esc(r.code)}</td><td>${esc(p.label)}</td><td class="${late ? 'late' : ''}">${p.due_date || '-'}</td><td>${fmt(p.amount)}</td><td>${fmt(left(p))}</td><td><button class="btn alt sm" onclick="event.stopPropagation();recordPay(${p.id},0)">تسجيل دفعة</button> ${waBtn(cs.whatsapp || cs.mobile, `أهلاً ${cs.name}، تذكير بدفعة "${p.label}" بقيمة ${fmt(left(p))} ج.م المستحقة بتاريخ ${p.due_date || ''}. شكراً، Solar Gate.`)}</td></tr>`; }).join('') || '<tr><td colspan="7">لا توجد دفعات مستحقة. أنشئ العقد وجدول الدفعات من صفحة الطلب.</td></tr>'}</table></div>`;
+}
+
+// ---------- Reports ----------
+function repV() {
+  const y = repYear, won = D.requests.filter(r => r.status === 'Won' && r.closed_at), pm = m => D.targets.filter(t => t.month.slice(0, 7) === m);
+  const rows = MN.map((n, i) => { const m = `${y}-${String(i + 1).padStart(2, '0')}`; return [n, won.filter(r => r.closed_at.slice(0, 7) === m).reduce((s, r) => s + (r.won_value || 0), 0), pm(m).reduce((s, t) => s + Number(t.amount), 0)]; });
+  const ppl = D.people.filter(p => canAll() || p.id === me.id);
+  const open = D.requests.filter(r => !['Won', 'Lost'].includes(r.status)), fc = {};
+  open.forEach(r => { const k = (r.expected_date || '').slice(0, 7) || 'غير محدد', v = rv(r); fc[k] = fc[k] || {n: 0, v: 0, w: 0}; fc[k].n++; fc[k].v += v; fc[k].w += v * (PROB[r.status] || 0); });
+  const fk = Object.keys(fc).sort((a, b) => a === 'غير محدد' ? 1 : b === 'غير محدد' ? -1 : a.localeCompare(b));
+  const profOf = r => { const qs = D.quotes.filter(q => q.request_id === r.id), q = qs.find(x => x.status === 'Accepted') || qs[0]; return q ? q.profit : 0; };
+  const W = D.requests.filter(r => r.status === 'Won');
+  const grp = f => Object.entries(W.reduce((o, r) => { const k = f(r) || 'غير محدد'; o[k] = o[k] || {n: 0, rev: 0, p: 0}; o[k].n++; o[k].rev += r.won_value || 0; o[k].p += profOf(r); return o; }, {}));
+  const prow = a => a.map(([k, g]) => `<tr><td>${esc(k)}</td><td>${g.n}</td><td>${fmt(g.rev)}</td><td>${fmt(g.p)}</td><td>${g.rev ? fmt(g.p / g.rev * 100) : 0}%</td></tr>`).join('') || '<tr><td colspan="5">لا توجد صفقات مغلقة بعد.</td></tr>';
+  const mrev = p => won.filter(r => r.assigned_to === p && r.closed_at.slice(0, 7) === tMonth).reduce((s, r) => s + (r.won_value || 0), 0);
+  const mtg = p => Number((D.targets.find(t => t.user_id === p && t.month.slice(0, 7) === tMonth) || {}).amount || 0);
+  return `<div class="box tw"><div class="tools" style="margin:0 0 10px"><h4 style="margin:0;align-self:center">المبيعات مقابل التارجت — ${y}</h4><select style="width:auto" onchange="repYear=+this.value;render()">${[y - 1, y, y + 1].map(v => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+   <table><tr><th>الشهر</th><th>المبيعات</th><th>التارجت</th><th>التحقيق</th></tr>${rows.map(([n, r, t]) => `<tr><td>${n}</td><td>${fmt(r)}</td><td>${fmt(t)}</td><td class="${t && r >= t ? 'okc' : ''}">${t ? fmt(r / t * 100) + '%' : '-'}</td></tr>`).join('')}</table></div>
+  <div class="box tw"><div class="tools" style="margin:0 0 10px"><h4 style="margin:0;align-self:center">التارجت الشهري لكل موظف</h4><input type="month" value="${tMonth}" style="width:auto" onchange="tMonth=this.value||tMonth;render()"></div>
+   <table><tr><th>الموظف</th><th>المبيعات في الشهر</th><th>التارجت</th><th>التحقيق</th></tr>${ppl.map(p => `<tr><td>${esc(p.full_name)}</td><td>${fmt(mrev(p.id))}</td><td>${canEdit() ? `<input id="tg_${p.id}" type="number" value="${mtg(p.id) || ''}" style="width:130px">` : fmt(mtg(p.id))}</td><td>${mtg(p.id) ? fmt(mrev(p.id) / mtg(p.id) * 100) + '%' : '-'}</td></tr>`).join('')}</table>
+   ${canEdit() ? '<p><button class="btn" onclick="saveTargets()">حفظ التارجت</button></p>' : ''}</div>
+  <div class="box tw"><h4 style="margin-top:0">توقعات المبيعات (Sales Forecast)</h4><small class="mut">القيمة = آخر عرض سعر (أو الميزانية)، والمرجّح = القيمة × احتمال المرحلة (من 5% إلى 75%)، حسب شهر الشراء المتوقع.</small>
+   <table><tr><th>الشهر المتوقع</th><th>عدد الفرص</th><th>القيمة</th><th>القيمة المرجّحة</th></tr>${fk.map(k => `<tr><td>${k}</td><td>${fc[k].n}</td><td>${fmt(fc[k].v)}</td><td>${fmt(fc[k].w)}</td></tr>`).join('') || '<tr><td colspan="4">لا توجد فرص مفتوحة.</td></tr>'}</table></div>
+  <div class="two"><div class="box tw"><h4 style="margin-top:0">الربحية حسب الموظف</h4><table><tr><th>الموظف</th><th>صفقات</th><th>المبيعات</th><th>الربح</th><th>الهامش</th></tr>${prow(grp(r => who(r.assigned_to)))}</table></div>
+   <div class="box tw"><h4 style="margin-top:0">الربحية حسب نوع المشروع</h4><table><tr><th>النوع</th><th>صفقات</th><th>المبيعات</th><th>الربح</th><th>الهامش</th></tr>${prow(grp(r => r.project_type))}</table></div></div>
+  <small class="mut">الربح تقريبي: مأخوذ من عرض السعر المقبول (أو آخر عرض) لكل صفقة.</small>`;
+}
+async function saveTargets() {
+  const rows = D.people.map(p => ({user_id: p.id, month: tMonth + '-01', amount: num(($('#tg_' + p.id) || {}).value)})).filter(r => r.amount !== null);
+  const r = await db.from('targets').upsert(rows, {onConflict: 'user_id,month'});
+  if (r.error) return alert(r.error.message); await load(); render();
+}
+
+// ---------- Audit ----------
+async function loadAudit() {
+  const {data, error} = await db.from('audit_log').select('*').order('id', {ascending: false}).limit(200);
+  const sh = v => { const s = typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? ''); return s.length > 40 ? s.slice(0, 40) + '…' : s; };
+  const diff = a => a.action === 'INSERT' ? 'إنشاء' : a.action === 'DELETE' ? 'حذف' :
+    Object.keys(a.new_data || {}).filter(k => JSON.stringify(a.new_data[k]) !== JSON.stringify(a.old_data[k])).map(k => `${k}: ${sh(a.old_data[k])} ← ${sh(a.new_data[k])}`).join(' | ');
+  $('#au').innerHTML = error ? esc(error.message) : `<h4 style="margin-top:0">آخر 200 تعديل</h4><table><tr><th>الوقت</th><th>المستخدم</th><th>النوع</th><th>رقم السجل</th><th>العملية</th><th>التغييرات</th></tr>
+   ${data.map(a => `<tr><td>${new Date(a.at).toLocaleString('ar-EG')}</td><td>${esc(who(a.user_id))}</td><td>${TN[a.table_name] || a.table_name}</td><td>${a.row_id}</td><td>${a.action}</td><td style="white-space:normal;max-width:480px">${esc(diff(a))}</td></tr>`).join('')}</table>`;
+}
+
+// ---------- Excel import ----------
+const HDR = {name: ['name', 'اسم العميل', 'الاسم', 'العميل'], mobile: ['mobile', 'phone', 'الموبايل', 'رقم الموبايل', 'موبايل', 'تليفون'], whatsapp: ['whatsapp', 'واتساب', 'رقم واتساب'], email: ['email', 'البريد', 'البريد الإلكتروني', 'الايميل'], governorate: ['governorate', 'المحافظة'], city: ['city', 'المدينة', 'القرية', 'المدينة / القرية'], customer_type: ['customer type', 'نوع العميل'], source: ['source', 'المصدر', 'مصدر العميل']};
+const normPhone = v => { let n = String(v || '').replace(/\D/g, ''); if (n.startsWith('20') && n.length === 12) n = '0' + n.slice(2); if (n.length === 10 && n[0] === '1') n = '0' + n; return n; };
+function tpl() {
+  const ws = XLSX.utils.aoa_to_sheet([['اسم العميل', 'الموبايل', 'واتساب', 'البريد الإلكتروني', 'المحافظة', 'المدينة', 'نوع العميل', 'المصدر'], ['أحمد محمد', '01001234567', '', '', 'الجيزة', 'الحوامدية', 'مزرعة', 'Facebook Ads']]);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Customers'); XLSX.writeFile(wb, 'customers-template.xlsx');
+}
+function importUI() {
+  modal(`<h3 style="margin-top:0">استيراد عملاء من Excel</h3><p class="mut" style="font-size:14px">الصف الأول عناوين الأعمدة (اسم العميل، الموبايل، واتساب، البريد الإلكتروني، المحافظة، المدينة، نوع العميل، المصدر). الموبايل المكرر يتم تخطيه.</p>
+   <p><button class="btn alt" onclick="tpl()">تحميل نموذج Excel</button></p><input type="file" id="xf" accept=".xlsx,.xls,.csv"><div id="xp" style="margin:14px 0"></div><button class="btn alt" onclick="closeM()">إغلاق</button>`);
+  $('#xf').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const wb = XLSX.read(await f.arrayBuffer()), raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval: ''});
+    const pick = (row, names) => { for (const k in row) if (names.includes(k.trim().toLowerCase())) return String(row[k]).trim(); return ''; };
+    const seen = new Set(D.customers.map(c => normPhone(c.mobile)).filter(Boolean)); let noName = 0, dup = 0; const ok = [];
+    raw.forEach(r => {
+      const o = {}; for (const k in HDR) o[k] = pick(r, HDR[k]);
+      if (!o.name) return noName++;
+      o.mobile = normPhone(o.mobile); o.whatsapp = normPhone(o.whatsapp);
+      if (o.mobile && seen.has(o.mobile)) return dup++;
+      if (o.mobile) seen.add(o.mobile); o.assigned_to = me.id; ok.push(o);
+    });
+    $('#xp').innerHTML = `<p>جاهز للاستيراد: <b>${ok.length}</b> عميل · مكرر (تم تخطيه): ${dup} · بدون اسم: ${noName}</p>${ok.length ? '<button class="btn" id="xgo">استيراد الآن</button>' : ''}`;
+    if (ok.length) $('#xgo').onclick = async () => {
+      $('#xgo').disabled = true;
+      for (let i = 0; i < ok.length; i += 200) { const r = await db.from('customers').insert(ok.slice(i, i + 200)); if (r.error) return alert(r.error.message); }
+      closeM(); await load(); render(); alert('تم استيراد ' + ok.length + ' عميل');
+    };
+  };
 }
 
 boot();
