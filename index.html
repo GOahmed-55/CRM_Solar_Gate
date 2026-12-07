@@ -54,6 +54,19 @@ h4.sec{border-top:1px solid var(--line);padding-top:14px;margin-top:20px}
 #login{max-width:360px;margin:12vh auto;background:var(--card);padding:28px;border-radius:10px;border:1px solid var(--line)}
 #login label{margin-bottom:10px}
 .err{color:var(--bad);font-size:13px;min-height:18px}
+.gsearch{position:relative;min-width:170px;max-width:320px;flex:1}
+.gsearch input{padding:6px 10px;border-radius:6px;border:1px solid #4a4f7a;background:#1d2148;color:#fff}
+.gsearch input::placeholder{color:#9a9fc2}
+#gres{position:absolute;top:100%;inset-inline-start:0;inset-inline-end:0;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;margin-top:4px;box-shadow:0 10px 26px rgba(0,0,0,.22);z-index:9;overflow:hidden;display:none}
+#gres.on{display:block}
+#gres button{display:block;width:100%;text-align:start;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 10px;font-size:13px;color:var(--ink)}
+#gres button:hover{background:rgba(245,130,32,.1)}
+.qbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tech{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;margin:6px 0 10px}
+.tech .t{background:rgba(20,24,63,.05);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:13px}
+.tech .t small{display:block;color:var(--mut);font-size:11px;margin-bottom:2px}
+@media (prefers-color-scheme:dark){.tech .t{background:rgba(255,255,255,.05)}}
+@media print{header,nav,.tools,.qbar,.no-print,#gres{display:none!important}body{background:#fff;color:#000}main{max-width:none;padding:0}.box,.kpi{break-inside:avoid;border-color:#bbb}.kpi.hl{background:#fff;color:#000;border:1px solid #999}.kpi.hl div{color:#000}a{color:inherit;text-decoration:none}}
 </style>
 </head>
 <body>
@@ -81,12 +94,39 @@ const PROB = {'New Lead':.05,'Contacted':.1,'Qualified Lead':.2,'Technical Data 
 const SOURCES = ['Facebook Ads','Facebook Organic','Website','Google Ads','Referrals','Existing Customers','Exhibitions','Direct Sales','WhatsApp','Other'];
 const LOST = ['Price Too High','Competitor Selected','Customer Postponed','No Budget','Technical Mismatch','No Response','Project Cancelled','Financing Issues','Other'];
 const SCORE = ['لديه احتياج فعلي','لديه ميزانية مناسبة','صاحب القرار','موعد الشراء قريب','لديه بيانات فنية واضحة'];
+// حقول حسب نوع المشروع
 const DYN = {
   Agricultural: [['pump','قدرة الطلمبة (HP/kW)'],['well_depth','عمق البئر (م)'],['flow','التصرف'],['hours','ساعات التشغيل']],
   Residential: [['bill','فاتورة الكهرباء الشهرية'],['loads','الأحمال'],['backup_hours','ساعات Backup']],
   Industrial: [['loads','الأحمال'],['hours','ساعات التشغيل'],['feed','نوع التغذية'],['energy','استهلاك الطاقة (kWh)']],
-  'BESS / Other': [['kwh','سعة التخزين المطلوبة (kWh)'],['charge_kw','قدرة الشحن/التفريغ (kW)'],['backup_hours','مدة Backup']]
+  'BESS / Other': [['kwh','سعة التخزين المطلوبة (kWh)'],['charge_kw','قدرة الشحن/التفريغ (kW)'],['backup_hours','مدة Backup']],
+  'Supply Only': [['supply_scope','نطاق التوريد'],['supply_ref','مرجع العرض / المناقصة']]
 };
+// أنواع الأنظمة
+const SYSTEM_TYPES = ['', 'On-grid', 'Off-grid', 'Hybrid', 'Solar Pump', 'Supply Only'];
+// البيانات الفنية حسب نوع النظام
+const SYS = {
+  'On-grid': [['panels_kw','قدرة الألواح (kWp)'],['panel_brand','ماركة الألواح'],['panel_type','نوع الألواح'],['panels_count','عدد الألواح'],['inverter_kw','قدرة الإنفرتر (kW)'],['inverter_brand','ماركة الإنفرتر'],['inverter_type','نوع الإنفرتر'],['grid_phase','نوع التغذية (فاز/٣ فاز)'],['net_metering','صافي القياس'],['daily_kwh','الاستهلاك اليومي (kWh)'],['peak_load_kw','أقصى حمل (kW)'],['roof_area','المساحة المتاحة (م²)'],['mounting','نظام التثبيت'],['panel_tilt','زاوية ميل الألواح'],['cable_length','طول كابل DC (م)'],['cable_size','مقطع الكابل (mm²)'],['protection','الحماية'],['warranty','الضمان'],['tech_notes','ملاحظات فنية']],
+  'Off-grid': [['panels_kw','قدرة الألواح (kWp)'],['panel_brand','ماركة الألواح'],['panel_type','نوع الألواح'],['panels_count','عدد الألواح'],['inverter_kw','قدرة الإنفرتر (kW)'],['inverter_brand','ماركة الإنفرتر'],['inverter_type','نوع الإنفرتر'],['battery_kwh','سعة البطاريات (kWh)'],['battery_brand','ماركة البطاريات'],['battery_type','نوع البطاريات'],['battery_voltage','جهد النظام (V)'],['backup_hours','ساعات التشغيل بالبطارية'],['daily_kwh','الاستهلاك اليومي (kWh)'],['peak_load_kw','أقصى حمل (kW)'],['roof_area','المساحة المتاحة (م²)'],['mounting','نظام التثبيت'],['cable_length','طول كابل DC (م)'],['protection','الحماية'],['warranty','الضمان'],['tech_notes','ملاحظات فنية']],
+  'Hybrid': [['panels_kw','قدرة الألواح (kWp)'],['panel_brand','ماركة الألواح'],['panel_type','نوع الألواح'],['panels_count','عدد الألواح'],['inverter_kw','قدرة الإنفرتر (kW)'],['inverter_brand','ماركة الإنفرتر'],['inverter_type','نوع الإنفرتر'],['battery_kwh','سعة البطاريات (kWh)'],['battery_brand','ماركة البطاريات'],['battery_type','نوع البطاريات'],['battery_voltage','جهد النظام (V)'],['backup_hours','ساعات التشغيل بالبطارية'],['daily_kwh','الاستهلاك اليومي (kWh)'],['peak_load_kw','أقصى حمل (kW)'],['grid_phase','نوع التغذية (فاز/٣ فاز)'],['net_metering','صافي القياس'],['mounting','نظام التثبيت'],['protection','الحماية'],['warranty','الضمان'],['tech_notes','ملاحظات فنية']],
+  'Solar Pump': [
+    ['pump_type','نوع الطلمبة'],['pump_brand','ماركة الطلمبة'],['pump_hp','قدرة الطلمبة (HP)'],['pump_kw','قدرة الطلمبة (kW)'],['pump_stages','عدد مراحل الطلمبة'],['pump_outlet','قطر ماسورة الطرد (بوصة)'],
+    ['water_source','مصدر المياه'],['water_use','استخدام المياه'],['irrigation_type','نظام الري'],
+    ['well_depth','عمق البئر (م)'],['well_diameter','قطر البئر (بوصة)'],['static_level','مستوى الماء الساكن (م)'],['drawdown','الهبوط في المناسيب (م)'],['dynamic_level','مستوى الماء أثناء التشغيل (م)'],
+    ['flow_m3h','التصرف المطلوب (م³/ساعة)'],['head_m','الارتفاع الكلي TDH (م)'],['pipe_length','طول خط الطرد (م)'],['pipe_diameter','قطر خط الطرد (بوصة)'],
+    ['operating_hours','ساعات التشغيل اليومية'],['sun_hours','ساعات الشمس الفعلية PSH'],
+    ['panels_kw','قدرة الألواح (kWp)'],['panel_brand','ماركة الألواح'],['panel_type','نوع الألواح'],['panels_count','عدد الألواح'],
+    ['inverter_kw','قدرة الإنفرتر (kW)'],['inverter_brand','ماركة الإنفرتر'],['vfd','VFD / درايف'],['controller','نوع الكنترولر / MPPT'],['controller_brand','ماركة الكنترولر'],
+    ['battery_kwh','سعة البطاريات (kWh)'],['battery_type','نوع البطاريات'],['battery_voltage','جهد البطاريات (V)'],['backup_hours','ساعات التشغيل بالبطارية'],
+    ['cable_length','طول الكابل (م)'],['cable_size','مقطع الكابل (mm²)'],['mounting','نظام التثبيت'],['panel_tilt','زاوية ميل الألواح'],
+    ['protection','الحماية'],['water_level_sensor','حساس مستوى الماء'],['dry_run','حماية من الجفاف'],['remote_monitoring','مراقبة عن بعد / SCADA'],
+    ['distance_to_field','المسافة من البئر لأقرب نقطة ري (م)'],['warranty','الضمان'],['tech_notes','ملاحظات فنية']
+  ],
+  'Supply Only': [['supplier','المورد'],['items_scope','الأصناف الموردة'],['delivery_place','مكان التسليم'],['delivery_days','مدة التوريد (يوم)'],['origin','بلد المنشأ'],['incoterm','شرط التسليم'],['warranty','الضمان'],['after_sales','خدمة ما بعد البيع'],['tech_notes','ملاحظات فنية']]
+};
+// خريطة أسماء الحقول الفنية للعرض
+const TECH = {};
+[...Object.values(DYN), ...Object.values(SYS)].forEach(a => a.forEach(([k, n]) => { if (!TECH[k]) TECH[k] = n; }));
 const ACT = ['Call','WhatsApp','Meeting','Visit'], QST = ['Draft','Sent','Revised','Accepted','Rejected'];
 const MN = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const TN = {customers:'عميل',requests:'طلب',quotations:'عرض سعر',contracts:'عقد',payments:'دفعة',site_surveys:'معاينة'};
@@ -98,8 +138,9 @@ const cu = id => D.customers.find(c => c.id === id) || {};
 const rq = id => D.requests.find(r => r.id === id) || {};
 const cn = r => cu(r.customer_id).name || '-';
 const rv = r => (D.quotes.find(q => q.request_id === r.id) || {}).final_value || r.budget || 0;
-const canAll = () => ['leader','manager','technical','finance','operations','admin'].includes(me?.role);
-const canEdit = () => ['leader','manager','admin'].includes(me?.role);
+// v3: كل المستخدمين بيفتحوا كل حاجة (الصلاحيات مفتوحة في قاعدة البيانات)، والتمييز بقى بالسجل نفسه
+const canAll = () => true;
+const canEdit = () => true;
 const wa = (p, t) => { let n = String(p || '').replace(/\D/g, ''); if (n.startsWith('0')) n = '20' + n.slice(1); else if (n.length === 10 && n[0] === '1') n = '20' + n; return n ? `https://wa.me/${n}?text=${encodeURIComponent(t)}` : ''; };
 const waBtn = (p, t) => { const h = wa(p, t); return h ? `<a class="btn alt sm" target="_blank" rel="noopener" onclick="event.stopPropagation()" href="${h}">واتساب</a>` : ''; };
 const bind = (sel, fn) => { const el = $(sel); if (el) el.onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target); try { await fn(Object.fromEntries(fd), fd); } catch (x) { alert(x.message || x); } }; };
@@ -110,7 +151,13 @@ const info = a => a.map(([k, v]) => `<div><small class="mut">${k}</small><br>${e
 async function boot() {
   const {data: {session}} = await db.auth.getSession();
   if (!session) return loginUI();
-  const {data} = await db.from('profiles').select('*').eq('id', session.user.id).single();
+  let {data} = await db.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+  if (!data) {
+    // مستخدم جديد من غير بروفايل: ننشئه فوراً بدل ما الصفحة تفضل فاضية
+    const row = {id: session.user.id, full_name: session.user.email};
+    await db.from('profiles').insert(row);
+    data = row;
+  }
   me = data; await load(); shell();
 }
 function loginUI(msg = '') {
@@ -135,12 +182,32 @@ async function refresh(openId) { await load(); render(); if (openId) openReq(ope
 // ---------- Shell ----------
 const VIEWS = {dash: () => dashV(), customers: () => custV(), requests: () => reqV(), fu: () => fuV(), quotes: () => quotesV(), fin: () => finV(), rep: () => repV(), audit: () => '<div class="box tw" id="au">جاري التحميل...</div>'};
 function shell() {
-  const tabs = [['dash','لوحة الأداء'],['customers','العملاء'],['requests','الطلبات'],['fu','المتابعات'],['quotes','عروض الأسعار'],['fin','العقود والدفعات'],['rep','التقارير'],...(canEdit() ? [['audit','سجل التعديلات']] : [])];
+  const tabs = [['dash','لوحة الأداء'],['customers','العملاء'],['requests','الطلبات'],['fu','المتابعات'],['quotes','عروض الأسعار'],['fin','العقود والدفعات'],['rep','التقارير'],['audit','سجل التعديلات']];
   $('#app').innerHTML = `<header><b><span>Solar</span> <i>Gate</i></b><nav>${tabs.map(([k, t]) => `<button data-v="${k}">${t}</button>`).join('')}</nav>
-  <span style="font-size:13px">${esc(me.full_name)}</span><button class="btn alt sm" style="color:#fff;border-color:#4a4f7a" id="out">خروج</button></header><main id="main"></main>`;
+  <div class="gsearch no-print"><input id="gs" placeholder="بحث سريع: عميل، طلب، كود..."><div id="gres"></div></div>
+  <span style="font-size:13px">${esc(me.full_name)} <small style="color:#9a9fc2">${esc(me.role || '')}</small></span><button class="btn alt sm" style="color:#fff;border-color:#4a4f7a" id="out">خروج</button></header><main id="main"></main>`;
   document.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
   $('#out').onclick = async () => { await db.auth.signOut(); me = null; loginUI(); };
+  wireSearch();
   render();
+}
+// بحث سريع في الهيدر: بيفتح العميل أو الطلب على طول
+function wireSearch() {
+  const gs = $('#gs'), gres = $('#gres'); if (!gs) return;
+  const go = el => { const id = +el.dataset.id; gres.classList.remove('on'); gs.value = ''; gres.innerHTML = ''; el.dataset.t === 'c' ? openCust(id) : openReq(id); };
+  gs.oninput = () => {
+    const q = gs.value.trim().toLowerCase();
+    if (q.length < 2) { gres.classList.remove('on'); gres.innerHTML = ''; return; }
+    const cs = D.customers.filter(c => [c.name, c.mobile, c.code].join(' ').toLowerCase().includes(q)).slice(0, 5)
+      .map(c => `<button data-t="c" data-id="${c.id}">عميل · ${esc(c.name)} · ${esc(c.code || '')}</button>`);
+    const rs = D.requests.filter(r => [r.code, cn(r)].join(' ').toLowerCase().includes(q)).slice(0, 5)
+      .map(r => `<button data-t="r" data-id="${r.id}">طلب · ${esc(r.code)} · ${esc(cn(r))}</button>`);
+    gres.innerHTML = [...cs, ...rs].join('') || '<button disabled>لا توجد نتائج</button>';
+    gres.classList.add('on');
+    gres.querySelectorAll('button[data-id]').forEach(b => b.onclick = () => go(b));
+  };
+  gs.onkeydown = e => { if (e.key === 'Escape') { gres.classList.remove('on'); gs.value = ''; } };
+  gs.onblur = () => setTimeout(() => gres.classList.remove('on'), 180);
 }
 function render() {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
@@ -184,7 +251,8 @@ function dashV() {
   const out = D.payments.reduce((s, p) => s + p.amount - (p.paid_amount || 0), 0);
   const people = [...new Set(L.map(x => x.assigned_to))];
   const K = (t, v, s = '', c = '') => `<div class="kpi ${c}"><small>${t}</small><div>${v}</div>${s ? `<small>${s}</small>` : ''}</div>`;
-  return `<div class="kpis">${K('العملاء', D.customers.length)}${K('إجمالي الطلبات', k.total)}${K('فرص مفتوحة', k.open)}${K('طلبات مؤهلة', k.qual, fmt(k.qualRate) + '% من الطلبات')}${K('وصلوا لعرض سعر', k.quoted)}${K('صفقات مغلقة', k.won)}
+  return `<div class="qbar no-print"><button class="btn" onclick="custForm()">+ عميل جديد</button><button class="btn" onclick="reqForm()">+ طلب جديد</button><button class="btn alt" onclick="importUI()">استيراد عملاء من Excel</button><button class="btn alt" onclick="view='rep';render()">تقرير سريع</button></div>
+  <div class="kpis">${K('العملاء', D.customers.length)}${K('إجمالي الطلبات', k.total)}${K('فرص مفتوحة', k.open)}${K('طلبات مؤهلة', k.qual, fmt(k.qualRate) + '% من الطلبات')}${K('وصلوا لعرض سعر', k.quoted)}${K('صفقات مغلقة', k.won)}
    ${K('قيمة المبيعات (ج.م)', fmt(k.rev), '', 'hl')}${K('Win Rate', fmt(k.win) + '%', 'Won ÷ (Won + Lost)')}${K('Conversion', fmt(k.conv) + '%')}${K('متوسط الصفقة', fmt(k.avg))}${K('متوسط دورة البيع (يوم)', fmt(k.cycle))}
    ${K('القدرة المباعة kWp', fmt(k.kw))}${K('البطاريات المباعة kWh', fmt(k.kwh))}${K('مستحقات متبقية (ج.م)', fmt(out), '', 'hl')}</div>
   <div class="two">
@@ -194,8 +262,8 @@ function dashV() {
    <div class="box"><h4 style="margin-top:0">المبيعات حسب نوع المشروع (ج.م)</h4>${bars(sumBy(won, x => x.project_type, x => x.won_value || 0))}</div>
    <div class="box"><h4 style="margin-top:0">المبيعات حسب المحافظة (ج.م)</h4>${bars(sumBy(won, x => cu(x.customer_id).governorate, x => x.won_value || 0))}</div>
    <div class="box"><h4 style="margin-top:0">الطلبات حسب الأولوية</h4>${bars(countBy(L, x => x.priority))}</div></div>
-  ${canAll() ? `<div class="box tw"><h4 style="margin-top:0">مقارنة موظفي المبيعات</h4><table><tr><th>الموظف</th><th>طلبات</th><th>تواصل%</th><th>مؤهل%</th><th>صفقات</th><th>Win Rate</th><th>مبيعات</th><th>متوسط الصفقة</th></tr>
-   ${people.map(p => { const s = kpisFor(L.filter(x => x.assigned_to === p)); return `<tr><td>${esc(who(p))}</td><td>${s.total}</td><td>${fmt(s.contact)}%</td><td>${fmt(s.qualRate)}%</td><td>${s.won}</td><td>${fmt(s.win)}%</td><td>${fmt(s.rev)}</td><td>${fmt(s.avg)}</td></tr>`; }).join('')}</table></div>` : ''}`;
+  ${`<div class="box tw"><h4 style="margin-top:0">مقارنة موظفي المبيعات</h4><table><tr><th>الموظف</th><th>طلبات</th><th>تواصل%</th><th>مؤهل%</th><th>صفقات</th><th>Win Rate</th><th>مبيعات</th><th>متوسط الصفقة</th></tr>
+   ${people.map(p => { const s = kpisFor(L.filter(x => x.assigned_to === p)); return `<tr><td>${esc(who(p))}</td><td>${s.total}</td><td>${fmt(s.contact)}%</td><td>${fmt(s.qualRate)}%</td><td>${s.won}</td><td>${fmt(s.win)}%</td><td>${fmt(s.rev)}</td><td>${fmt(s.avg)}</td></tr>`; }).join('')}</table></div>`}`;
 }
 
 // ---------- Customers ----------
@@ -203,15 +271,15 @@ const fld = (n, l, v = '', t = 'text', o) => `<label>${l}${o ? `<select name="${
 const assignSel = v => `<label>مسؤول المبيعات<select name="assigned_to" ${canEdit() ? '' : 'disabled'}>${D.people.map(p => `<option value="${p.id}" ${p.id === (v || me.id) ? 'selected' : ''}>${esc(p.full_name)}</option>`).join('')}</select></label>`;
 
 function custV() {
-  return `<div class="tools"><input id="q" placeholder="بحث بالاسم أو الموبايل أو الكود"><button class="btn" onclick="custForm()">+ عميل جديد</button><button class="btn alt" onclick="importUI()">استيراد من Excel</button></div>
-  <div class="box tw"><table><thead><tr><th>الكود</th><th>العميل</th><th>الموبايل</th><th>المحافظة</th><th>النوع</th><th>المصدر</th><th>الطلبات</th><th>المسؤول</th></tr></thead><tbody id="cb"></tbody></table></div>`;
+  return `<div class="tools"><input id="q" placeholder="بحث بالاسم أو الموبايل أو الكود"><button class="btn" onclick="custForm()">+ عميل جديد</button><button class="btn alt" onclick="importUI()">استيراد من Excel</button><button class="btn alt" onclick="exportView()">تصدير Excel</button></div>
+  <div class="box tw"><table><thead><tr><th>الكود</th><th>العميل</th><th>الموبايل</th><th>المحافظة</th><th>النوع</th><th>المصدر</th><th>الطلبات</th><th>المسؤول</th><th>أدخله</th></tr></thead><tbody id="cb"></tbody></table></div>`;
 }
 function wireCust() {
   const draw = () => {
     const q = $('#q').value.trim().toLowerCase();
     $('#cb').innerHTML = D.customers.filter(c => !q || [c.name, c.mobile, c.code].join(' ').toLowerCase().includes(q)).map(c =>
-      `<tr class="row" onclick="openCust(${c.id})"><td>${esc(c.code)}</td><td>${esc(c.name)}</td><td dir="ltr">${esc(c.mobile)}</td><td>${esc(c.governorate)}</td><td>${esc(c.customer_type)}</td><td>${esc(c.source)}</td><td>${D.requests.filter(r => r.customer_id === c.id).length}</td><td>${esc(who(c.assigned_to))}</td></tr>`).join('')
-      || '<tr><td colspan="8">لا يوجد عملاء. أضف عميل أو استورد ملف Excel.</td></tr>';
+      `<tr class="row" onclick="openCust(${c.id})"><td>${esc(c.code)}</td><td>${esc(c.name)}</td><td dir="ltr">${esc(c.mobile)}</td><td>${esc(c.governorate)}</td><td>${esc(c.customer_type)}</td><td>${esc(c.source)}</td><td>${D.requests.filter(r => r.customer_id === c.id).length}</td><td>${esc(who(c.assigned_to))}</td><td>${esc(who(c.created_by || c.assigned_to))}</td></tr>`).join('')
+      || '<tr><td colspan="9">لا يوجد عملاء. أضف عميل أو استورد ملف Excel.</td></tr>';
   };
   $('#q').oninput = draw; draw();
 }
@@ -233,7 +301,7 @@ function custForm(id) {
 function openCust(id) {
   const c = cu(id), R = D.requests.filter(r => r.customer_id === id);
   modal(`<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">${esc(c.name)} <small class="mut">${esc(c.code)}</small></h3><span><button class="btn alt sm" onclick="custForm(${id})">تعديل</button> <button class="btn alt sm" onclick="closeM()">إغلاق</button></span></div>
-   <div class="grid" style="margin:14px 0">${info([['الموبايل', c.mobile], ['واتساب', c.whatsapp], ['البريد', c.email], ['الموقع', [c.governorate, c.city].filter(Boolean).join(' - ')], ['النوع', c.customer_type], ['المصدر', c.source], ['المسؤول', who(c.assigned_to)]])}</div>
+   <div class="grid" style="margin:14px 0">${info([['الموبايل', c.mobile], ['واتساب', c.whatsapp], ['البريد', c.email], ['الموقع', [c.governorate, c.city].filter(Boolean).join(' - ')], ['النوع', c.customer_type], ['المصدر', c.source], ['المسؤول', who(c.assigned_to)], ['أدخله', who(c.created_by || c.assigned_to)], ['تاريخ الإضافة', (c.created_at || '').slice(0, 10)]])}</div>
    ${c.notes ? `<p class="mut">${esc(c.notes)}</p>` : ''}
    <h4>طلبات العميل (${R.length}) <button class="btn sm" onclick="reqForm(null,${id})">+ طلب جديد</button></h4>
    <div class="tw"><table><tr><th>الكود</th><th>المشروع</th><th>kW</th><th>المرحلة</th><th>العروض</th><th>القيمة</th></tr>
@@ -245,29 +313,38 @@ function reqV() {
   return `<div class="tools"><input id="q" placeholder="بحث باسم العميل أو الكود">
    <select id="fs"><option value="">كل المراحل</option>${STAGES.map(([s, t]) => `<option value="${s}">${t}</option>`).join('')}</select>
    <select id="fp"><option value="">كل الأولويات</option><option>Hot</option><option>Warm</option><option>Cold</option></select>
-   <button class="btn" onclick="reqForm()">+ طلب جديد</button></div>
-  <div class="box tw"><table><thead><tr><th>الكود</th><th>العميل</th><th>المشروع</th><th>kW</th><th>المرحلة</th><th>الأولوية</th><th>القيمة</th><th>المسؤول</th></tr></thead><tbody id="rb"></tbody></table></div>`;
+   <select id="ft"><option value="">كل أنواع المشاريع</option>${Object.keys(DYN).map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}</select>
+   <button class="btn" onclick="reqForm()">+ طلب جديد</button><button class="btn alt" onclick="exportView()">تصدير Excel</button></div>
+  <div class="box tw"><table><thead><tr><th>الكود</th><th>العميل</th><th>المشروع</th><th>النظام</th><th>kW</th><th>المرحلة</th><th>الأولوية</th><th>القيمة</th><th>المسؤول</th><th>أدخله</th></tr></thead><tbody id="rb"></tbody></table></div>`;
 }
 function wireReq() {
   const draw = () => {
-    const q = $('#q').value.trim().toLowerCase(), s = $('#fs').value, p = $('#fp').value;
-    $('#rb').innerHTML = D.requests.filter(x => (!s || x.status === s) && (!p || x.priority === p) && (!q || (cn(x) + ' ' + x.code).toLowerCase().includes(q)))
-      .map(x => `<tr class="row" onclick="openReq(${x.id})"><td>${esc(x.code)}</td><td>${esc(cn(x))}</td><td>${esc(x.project_type)}</td><td>${fmt(x.capacity_kw)}</td><td>${SN[x.status]}</td><td><span class="tag ${x.priority}">${x.priority}</span></td><td>${fmt(rv(x))}</td><td>${esc(who(x.assigned_to))}</td></tr>`).join('')
-      || '<tr><td colspan="8">لا توجد طلبات.</td></tr>';
+    const q = $('#q').value.trim().toLowerCase(), s = $('#fs').value, p = $('#fp').value, t = $('#ft').value;
+    $('#rb').innerHTML = D.requests.filter(x => (!s || x.status === s) && (!p || x.priority === p) && (!t || x.project_type === t) && (!q || (cn(x) + ' ' + x.code).toLowerCase().includes(q)))
+      .map(x => `<tr class="row" onclick="openReq(${x.id})"><td>${esc(x.code)}</td><td>${esc(cn(x))}</td><td>${esc(x.project_type)}</td><td>${esc(x.system_type)}</td><td>${fmt(x.capacity_kw)}</td><td>${SN[x.status]}</td><td><span class="tag ${x.priority}">${x.priority}</span></td><td>${fmt(rv(x))}</td><td>${esc(who(x.assigned_to))}</td><td>${esc(who(x.created_by || x.assigned_to))}</td></tr>`).join('')
+      || '<tr><td colspan="10">لا توجد طلبات.</td></tr>';
   };
-  ['q', 'fs', 'fp'].forEach(i => $('#' + i).oninput = draw); draw();
+  ['q', 'fs', 'fp', 'ft'].forEach(i => $('#' + i).oninput = draw); draw();
 }
 function reqForm(id, cid) {
   const l = D.requests.find(x => x.id === id) || {}, T = l.tech || {}, sc = T.sc || [], cur = l.customer_id || cid;
   modal(`<h3 style="margin-top:0">${id ? 'تعديل الطلب' : 'طلب جديد'}</h3><form id="lf"><div class="grid">
    <label>العميل<select name="customer_id" required><option value="">اختر العميل</option>${D.customers.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name)} — ${esc(c.mobile)}</option>`).join('')}</select></label>
-   ${fld('project_type', 'نوع المشروع', l.project_type, 'text', ['', ...Object.keys(DYN)])}${fld('system_type', 'نوع النظام', l.system_type, 'text', ['', 'On-grid', 'Off-grid', 'Hybrid'])}
+   ${fld('project_type', 'نوع المشروع', l.project_type, 'text', ['', ...Object.keys(DYN)])}${fld('system_type', 'نوع النظام', l.system_type, 'text', SYSTEM_TYPES)}
    ${fld('capacity_kw', 'القدرة المطلوبة kW', l.capacity_kw, 'number')}${fld('budget', 'الميزانية', l.budget, 'number')}${fld('expected_date', 'موعد الشراء المتوقع', l.expected_date, 'date')}${assignSel(l.assigned_to || cu(cur).assigned_to)}</div>
-   <h4>بيانات فنية (حسب نوع المشروع)</h4><div class="grid" id="dyn"></div>
-   <h4>تقييم الطلب (كل بند = 20 درجة)</h4>${SCORE.map((s, i) => `<label class="chk"><input type="checkbox" name="sc${i}" ${sc[i] ? 'checked' : ''}>${s}</label>`).join('')}
+   <h4 class="sec">بيانات المشروع</h4><div class="grid" id="dyn"></div>
+   <h4 class="sec">بيانات النظام الفنية</h4><div class="grid" id="dyn2"></div>
+   <h4 class="sec">تقييم الطلب (كل بند = 20 درجة)</h4>${SCORE.map((s, i) => `<label class="chk"><input type="checkbox" name="sc${i}" ${sc[i] ? 'checked' : ''}>${s}</label>`).join('')}
    <p style="margin-top:16px"><button class="btn">حفظ</button> <button type="button" class="btn alt" onclick="closeM()">إلغاء</button></p></form>`);
-  const dyn = () => { const t = $('#lf [name=project_type]').value; $('#dyn').innerHTML = (DYN[t] || []).map(([k, n]) => fld('t_' + k, n, T[k])).join('') || '<small class="mut">اختر نوع المشروع لتظهر الحقول الفنية.</small>'; };
-  $('#lf [name=project_type]').onchange = dyn; dyn();
+  const tv = {...T};
+  const readDyn = () => document.querySelectorAll('#lf [name^="t_"]').forEach(el => { const k = el.name.slice(2); if (el.value !== '') tv[k] = el.value; else delete tv[k]; });
+  const dyn = () => {
+    readDyn();
+    const p = $('#lf [name=project_type]').value, s = $('#lf [name=system_type]').value;
+    $('#dyn').innerHTML = (DYN[p] || []).map(([k, n]) => fld('t_' + k, n, tv[k])).join('') || '<small class="mut">اختر نوع المشروع لتظهر حقول المشروع.</small>';
+    $('#dyn2').innerHTML = (SYS[s] || []).map(([k, n]) => fld('t_' + k, n, tv[k])).join('') || '<small class="mut">اختر نوع النظام لتظهر البيانات الفنية (مثال: Solar Pump).</small>';
+  };
+  $('#lf [name=project_type]').onchange = dyn; $('#lf [name=system_type]').onchange = dyn; dyn();
   $('#lf').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target), tech = {sc: SCORE.map((_, i) => f.has('sc' + i))};
     for (const [k, v] of f) if (k.startsWith('t_') && v) tech[k.slice(2)] = v;
@@ -283,6 +360,24 @@ function reqForm(id, cid) {
 
 const payState = p => (p.paid_amount || 0) >= p.amount ? ['مدفوعة', 'okc'] : p.due_date && p.due_date < today() ? ['متأخرة', 'late'] : ['مستحقة', ''];
 
+// عرض البيانات الفنية المسجلة للطلب، مقسمة حسب نوع المشروع ونوع النظام
+function techSection(r) {
+  const T = r.tech || {}, out = [], used = new Set(['sc']);
+  const add = (title, arr) => {
+    const rows = arr.filter(([k]) => T[k] !== undefined && T[k] !== '' && T[k] !== null);
+    if (!rows.length) return;
+    rows.forEach(([k]) => used.add(k));
+    out.push(`<h4 class="sec">${title}</h4><div class="tech">${rows.map(([k, n]) => `<div class="t"><small>${esc(n)}</small>${esc(T[k])}</div>`).join('')}</div>`);
+  };
+  add('البيانات الفنية للمشروع', DYN[r.project_type] || []);
+  add('البيانات الفنية للنظام', SYS[r.system_type] || []);
+  const extra = Object.keys(T).filter(k => !used.has(k) && T[k] !== '' && T[k] !== null && !Array.isArray(T[k])).map(k => [k, TECH[k] || k]);
+  if (extra.length) out.push(`<h4 class="sec">بيانات إضافية</h4><div class="tech">${extra.map(([k, n]) => `<div class="t"><small>${esc(n)}</small>${esc(T[k])}</div>`).join('')}</div>`);
+  const scn = (T.sc || []).filter(Boolean).length;
+  if (scn) out.push(`<p class="mut" style="font-size:13px">تقييم الطلب: ${scn}/5 — ${esc(r.priority || '')}</p>`);
+  return out.join('') || '<p class="mut">لا توجد بيانات فنية مسجلة. اضغط تعديل لإضافتها.</p>';
+}
+
 function openReq(id) {
   const l = rq(id); if (!l.id) return;
   const c = cu(l.customer_id), A = D.acts.filter(x => x.request_id === id), Q = D.quotes.filter(x => x.request_id === id);
@@ -294,7 +389,8 @@ function openReq(id) {
   const chk = [['عقد', !!C], ['عرض سعر مقبول', !!accQ], ['معاينة فنية', S.length > 0], ['جدول الدفعات', P.length > 0], ['الدفعة المقدمة مدفوعة', paidSum > 0]];
   modal(`<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">${esc(l.code)} · <a href="#" onclick="openCust(${l.customer_id});return false">${esc(c.name)}</a></h3>
    <span><button class="btn alt sm" onclick="reqForm(${id})">تعديل</button> <button class="btn alt sm" onclick="closeM()">إغلاق</button></span></div>
-   <div class="grid" style="margin:14px 0">${info([['الموبايل', c.mobile], ['الموقع', [c.governorate, c.city].filter(Boolean).join(' - ')], ['المشروع', [l.project_type, l.system_type, l.capacity_kw && l.capacity_kw + ' kW'].filter(Boolean).join(' / ')], ['الميزانية', l.budget && fmt(l.budget)], ['المسؤول', who(l.assigned_to)], ['Score', l.score + ' (' + l.priority + ')']])}</div>
+   <div class="grid" style="margin:14px 0">${info([['الموبايل', c.mobile], ['الموقع', [c.governorate, c.city].filter(Boolean).join(' - ')], ['المشروع', [l.project_type, l.system_type, l.capacity_kw && l.capacity_kw + ' kW'].filter(Boolean).join(' / ')], ['الميزانية', l.budget && fmt(l.budget)], ['المسؤول', who(l.assigned_to)], ['أدخله', who(l.created_by || l.assigned_to)], ['Score', l.score + ' (' + l.priority + ')']])}</div>
+   ${techSection(l)}
 
    <h4 class="sec">المرحلة</h4><div class="grid" style="align-items:end">
     <label>المرحلة الحالية<select id="st">${STAGES.map(([s, t]) => `<option value="${s}" ${s === l.status ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -405,7 +501,7 @@ function fuV() {
   const list = (arr, f) => arr.length ? arr.map(f).join('') : '<small class="mut">لا يوجد</small>';
   const item = (r, txt, cls = '', msg = '') => { const c = cu(r.customer_id); return `<div style="padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer" onclick="openReq(${r.id})"><b>${esc(c.name)}</b> <small class="mut">${esc(r.code)} · ${esc(who(r.assigned_to))}</small> ${waBtn(c.whatsapp || c.mobile, msg || `أهلاً ${c.name}، معاك فريق Solar Gate بخصوص طلبك (${r.code}). حابين نتابع معاك.`)}<br><span class="${cls}">${txt}</span></div>`; };
   const body = now.map(x => `${cn(x.r)} (${x.r.code}) - ${x.a.next_followup} - ${x.a.next_action || x.a.type}`).join('\n') || 'لا توجد متابعات مستحقة';
-  return `<div class="tools"><a class="btn alt" href="mailto:?subject=${encodeURIComponent('متابعات Solar Gate بتاريخ ' + t)}&body=${encodeURIComponent(body)}">إرسال ملخص المتابعات بالبريد</a></div><div class="two">
+  return `<div class="tools no-print"><a class="btn alt" href="mailto:?subject=${encodeURIComponent('متابعات Solar Gate بتاريخ ' + t)}&body=${encodeURIComponent(body)}">إرسال ملخص المتابعات بالبريد</a><button class="btn alt" onclick="exportView()">تصدير Excel</button></div><div class="two">
    <div class="box"><h4 style="margin-top:0">متابعات مستحقة ومتأخرة (${now.length})</h4>${list(now, x => item(x.r, `${x.a.next_followup} — ${esc(x.a.next_action || x.a.type)}`, x.a.next_followup < t ? 'late' : ''))}</div>
    <div class="box"><h4 style="margin-top:0">متابعات قادمة</h4>${list(due.filter(x => x.a.next_followup > t), x => item(x.r, `${x.a.next_followup} — ${esc(x.a.next_action || x.a.type)}`))}</div>
    <div class="box"><h4 style="margin-top:0">طلبات جديدة بدون تواصل (+24 ساعة)</h4>${list(fresh, r => item(r, 'سُجّل في ' + r.created_at.slice(0, 10), 'late'))}</div>
@@ -417,7 +513,7 @@ function fuV() {
 function quotesV() {
   const Q = D.quotes, acc = Q.filter(q => q.status === 'Accepted').length, sent = Q.filter(q => q.status !== 'Draft').length;
   const avg = f => Q.length ? Q.reduce((s, q) => s + (f(q) || 0), 0) / Q.length : 0;
-  return `<div class="kpis"><div class="kpi"><small>إجمالي العروض</small><div>${Q.length}</div></div><div class="kpi"><small>نسبة القبول</small><div>${sent ? fmt(acc / sent * 100) : 0}%</div></div>
+  return `<div class="tools no-print"><button class="btn alt" onclick="exportView()">تصدير Excel</button></div><div class="kpis"><div class="kpi"><small>إجمالي العروض</small><div>${Q.length}</div></div><div class="kpi"><small>نسبة القبول</small><div>${sent ? fmt(acc / sent * 100) : 0}%</div></div>
    <div class="kpi"><small>متوسط قيمة العرض</small><div>${fmt(avg(q => q.final_value))}</div></div><div class="kpi"><small>متوسط الخصم</small><div>${fmt(avg(q => q.discount))}</div></div><div class="kpi"><small>متوسط الربح المتوقع</small><div>${fmt(avg(q => q.profit))}</div></div></div>
    <div class="box tw"><table><tr><th>الرقم</th><th>العميل</th><th>المسؤول</th><th>kW</th><th>kWh</th><th>الإجمالي</th><th>الخصم</th><th>النهائي</th><th>الربح</th><th>الحالة</th><th></th></tr>
    ${Q.map(q => { const r = rq(q.request_id); return `<tr class="row" onclick="openReq(${q.request_id})"><td>${esc(q.quote_number)}</td><td>${esc(cn(r))}</td><td>${esc(who(q.user_id))}</td><td>${fmt(q.capacity_kw)}</td><td>${fmt(q.battery_kwh)}</td><td>${fmt(q.total_value)}</td><td>${fmt(q.discount)}</td><td>${fmt(q.final_value)}</td><td>${fmt(q.profit)}</td><td>${q.status}</td><td><button class="btn alt sm late" onclick="event.stopPropagation();delRow('quotations',${q.id},'عرض السعر')">حذف</button></td></tr>`; }).join('') || '<tr><td colspan="11">أضف عروض الأسعار من داخل صفحة الطلب.</td></tr>'}</table></div>`;
@@ -430,41 +526,106 @@ function finV() {
   const od = P.filter(p => p.due_date && p.due_date < t && left(p) > 0).reduce((s, p) => s + left(p), 0);
   const pend = P.filter(p => left(p) > 0).sort((a, b) => (a.due_date || '9').localeCompare(b.due_date || '9'));
   const K = (a, b) => `<div class="kpi"><small>${a}</small><div>${fmt(b)}</div></div>`;
-  return `<div class="kpis">${K('عقود', D.contracts.length)}${K('قيمة العقود (ج.م)', D.contracts.reduce((s, c) => s + c.value, 0))}${K('إجمالي الدفعات المجدولة', tot)}${K('المحصّل', pd)}${K('المتبقي', tot - pd)}<div class="kpi hl"><small>متأخر السداد</small><div>${fmt(od)}</div></div></div>
+  return `<div class="tools no-print"><button class="btn alt" onclick="exportView()">تصدير Excel</button></div><div class="kpis">${K('عقود', D.contracts.length)}${K('قيمة العقود (ج.م)', D.contracts.reduce((s, c) => s + c.value, 0))}${K('إجمالي الدفعات المجدولة', tot)}${K('المحصّل', pd)}${K('المتبقي', tot - pd)}<div class="kpi hl"><small>متأخر السداد</small><div>${fmt(od)}</div></div></div>
   <div class="box tw"><h4 style="margin-top:0">الدفعات غير المسددة</h4><table><tr><th>العميل</th><th>الطلب</th><th>الدفعة</th><th>الاستحقاق</th><th>المبلغ</th><th>المتبقي</th><th></th></tr>
   ${pend.map(p => { const c = D.contracts.find(x => x.id === p.contract_id) || {}, r = rq(c.request_id), cs = cu(r.customer_id), late = p.due_date && p.due_date < t;
     return `<tr class="row" onclick="openReq(${c.request_id})"><td>${esc(cs.name)}</td><td>${esc(r.code)}</td><td>${esc(p.label)}</td><td class="${late ? 'late' : ''}">${p.due_date || '-'}</td><td>${fmt(p.amount)}</td><td>${fmt(left(p))}</td><td><button class="btn alt sm" onclick="event.stopPropagation();recordPay(${p.id},0)">تسجيل دفعة</button> ${waBtn(cs.whatsapp || cs.mobile, `أهلاً ${cs.name}، تذكير بدفعة "${p.label}" بقيمة ${fmt(left(p))} ج.م المستحقة بتاريخ ${p.due_date || ''}. شكراً، Solar Gate.`)}</td></tr>`; }).join('') || '<tr><td colspan="7">لا توجد دفعات مستحقة. أنشئ العقد وجدول الدفعات من صفحة الطلب.</td></tr>'}</table></div>`;
 }
 
 // ---------- Reports ----------
+let repFrom = '', repTo = '';
+function repBounds() { const t = today(); return [repFrom || (t.slice(0, 4) + '-01-01'), repTo || t]; }
+const inRange = (d, f, to) => { const s = String(d || '').slice(0, 10); return !!s && s >= f && s <= to; };
+function setRep(p) {
+  const t = today(), y = t.slice(0, 4), mo = +t.slice(5, 7);
+  if (p === 'month') { repFrom = t.slice(0, 7) + '-01'; repTo = t; }
+  else if (p === 'quarter') { const q = Math.floor((mo - 1) / 3) * 3 + 1; repFrom = `${y}-${String(q).padStart(2, '0')}-01`; repTo = t; }
+  else if (p === 'year') { repFrom = y + '-01-01'; repTo = t; }
+  else if (p === 'all') { repFrom = '2000-01-01'; repTo = t; }
+  render();
+}
+function applyRep() { repFrom = $('#rf').value || repFrom; repTo = $('#rt').value || repTo; render(); }
+
 function repV() {
-  const y = repYear, won = D.requests.filter(r => r.status === 'Won' && r.closed_at), pm = m => D.targets.filter(t => t.month.slice(0, 7) === m);
-  const rows = MN.map((n, i) => { const m = `${y}-${String(i + 1).padStart(2, '0')}`; return [n, won.filter(r => r.closed_at.slice(0, 7) === m).reduce((s, r) => s + (r.won_value || 0), 0), pm(m).reduce((s, t) => s + Number(t.amount), 0)]; });
-  const ppl = D.people.filter(p => canAll() || p.id === me.id);
+  const [from, to] = repBounds();
+  const won = D.requests.filter(r => r.status === 'Won' && inRange(r.closed_at || r.created_at, from, to));
+  const lost = D.requests.filter(r => r.status === 'Lost' && inRange(r.closed_at || r.created_at, from, to));
+  const reqs = D.requests.filter(r => inRange(r.request_date || r.created_at, from, to));
+  const newC = D.customers.filter(c => inRange(c.created_at, from, to));
+  const profOf = r => { const qs = D.quotes.filter(q => q.request_id === r.id), q = qs.find(x => x.status === 'Accepted') || qs[0]; return q ? (q.profit || 0) : 0; };
+  const rev = won.reduce((s, r) => s + (r.won_value || 0), 0);
+  const profit = won.reduce((s, r) => s + profOf(r), 0);
+  const winRate = won.length + lost.length ? won.length / (won.length + lost.length) * 100 : 0;
+  const mk = r => String(r.closed_at || r.created_at || '').slice(0, 7);
+  const months = [...new Set([...won.map(mk), ...lost.map(mk)])].filter(Boolean).sort();
+  const mrows = months.map(m => {
+    const w = won.filter(r => mk(r) === m), rv2 = w.reduce((s, r) => s + (r.won_value || 0), 0);
+    const tg = D.targets.filter(t => String(t.month || '').slice(0, 7) === m).reduce((s, t) => s + Number(t.amount || 0), 0);
+    return [m, w.length, fmt(rv2), fmt(w.reduce((s, r) => s + profOf(r), 0)), fmt(tg), tg ? fmt(rv2 / tg * 100) + '%' : '-'];
+  });
+  const urows = D.people.map(p => {
+    const w = won.filter(r => r.assigned_to === p.id), rv2 = w.reduce((s, r) => s + (r.won_value || 0), 0), pr = w.reduce((s, r) => s + profOf(r), 0);
+    const n = D.requests.filter(r => r.assigned_to === p.id && inRange(r.request_date || r.created_at, from, to)).length;
+    return [p, n, w.length, rv2, pr];
+  }).filter(x => x[1] || x[2]).map(([p, n, w, rv2, pr]) => [esc(p.full_name), n, w, fmt(rv2), fmt(pr), rv2 ? fmt(pr / rv2 * 100) + '%' : '-']);
+  const grp = f => Object.entries(won.reduce((o, r) => { const k = f(r) || 'غير محدد'; o[k] = o[k] || { n: 0, rev: 0, p: 0 }; o[k].n++; o[k].rev += r.won_value || 0; o[k].p += profOf(r); return o; }, {}))
+    .sort((a, b) => b[1].rev - a[1].rev).map(([k, g]) => [esc(k), g.n, fmt(g.rev), fmt(g.p), g.rev ? fmt(g.p / g.rev * 100) + '%' : '-']);
   const open = D.requests.filter(r => !['Won', 'Lost'].includes(r.status)), fc = {};
-  open.forEach(r => { const k = (r.expected_date || '').slice(0, 7) || 'غير محدد', v = rv(r); fc[k] = fc[k] || {n: 0, v: 0, w: 0}; fc[k].n++; fc[k].v += v; fc[k].w += v * (PROB[r.status] || 0); });
+  open.forEach(r => { const k = (r.expected_date || '').slice(0, 7) || 'غير محدد', v = rv(r); fc[k] = fc[k] || { n: 0, v: 0, w: 0 }; fc[k].n++; fc[k].v += v; fc[k].w += v * (PROB[r.status] || 0); });
   const fk = Object.keys(fc).sort((a, b) => a === 'غير محدد' ? 1 : b === 'غير محدد' ? -1 : a.localeCompare(b));
-  const profOf = r => { const qs = D.quotes.filter(q => q.request_id === r.id), q = qs.find(x => x.status === 'Accepted') || qs[0]; return q ? q.profit : 0; };
-  const W = D.requests.filter(r => r.status === 'Won');
-  const grp = f => Object.entries(W.reduce((o, r) => { const k = f(r) || 'غير محدد'; o[k] = o[k] || {n: 0, rev: 0, p: 0}; o[k].n++; o[k].rev += r.won_value || 0; o[k].p += profOf(r); return o; }, {}));
-  const prow = a => a.map(([k, g]) => `<tr><td>${esc(k)}</td><td>${g.n}</td><td>${fmt(g.rev)}</td><td>${fmt(g.p)}</td><td>${g.rev ? fmt(g.p / g.rev * 100) : 0}%</td></tr>`).join('') || '<tr><td colspan="5">لا توجد صفقات مغلقة بعد.</td></tr>';
-  const mrev = p => won.filter(r => r.assigned_to === p && r.closed_at.slice(0, 7) === tMonth).reduce((s, r) => s + (r.won_value || 0), 0);
-  const mtg = p => Number((D.targets.find(t => t.user_id === p && t.month.slice(0, 7) === tMonth) || {}).amount || 0);
-  return `<div class="box tw"><div class="tools" style="margin:0 0 10px"><h4 style="margin:0;align-self:center">المبيعات مقابل التارجت — ${y}</h4><select style="width:auto" onchange="repYear=+this.value;render()">${[y - 1, y, y + 1].map(v => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-   <table><tr><th>الشهر</th><th>المبيعات</th><th>التارجت</th><th>التحقيق</th></tr>${rows.map(([n, r, t]) => `<tr><td>${n}</td><td>${fmt(r)}</td><td>${fmt(t)}</td><td class="${t && r >= t ? 'okc' : ''}">${t ? fmt(r / t * 100) + '%' : '-'}</td></tr>`).join('')}</table></div>
-  <div class="box tw"><div class="tools" style="margin:0 0 10px"><h4 style="margin:0;align-self:center">التارجت الشهري لكل موظف</h4><input type="month" value="${tMonth}" style="width:auto" onchange="tMonth=this.value||tMonth;render()"></div>
-   <table><tr><th>الموظف</th><th>المبيعات في الشهر</th><th>التارجت</th><th>التحقيق</th></tr>${ppl.map(p => `<tr><td>${esc(p.full_name)}</td><td>${fmt(mrev(p.id))}</td><td>${canEdit() ? `<input id="tg_${p.id}" type="number" value="${mtg(p.id) || ''}" style="width:130px">` : fmt(mtg(p.id))}</td><td>${mtg(p.id) ? fmt(mrev(p.id) / mtg(p.id) * 100) + '%' : '-'}</td></tr>`).join('')}</table>
-   ${canEdit() ? '<p><button class="btn" onclick="saveTargets()">حفظ التارجت</button></p>' : ''}</div>
-  <div class="box tw"><h4 style="margin-top:0">توقعات المبيعات (Sales Forecast)</h4><small class="mut">القيمة = آخر عرض سعر (أو الميزانية)، والمرجّح = القيمة × احتمال المرحلة (من 5% إلى 75%)، حسب شهر الشراء المتوقع.</small>
-   <table><tr><th>الشهر المتوقع</th><th>عدد الفرص</th><th>القيمة</th><th>القيمة المرجّحة</th></tr>${fk.map(k => `<tr><td>${k}</td><td>${fc[k].n}</td><td>${fmt(fc[k].v)}</td><td>${fmt(fc[k].w)}</td></tr>`).join('') || '<tr><td colspan="4">لا توجد فرص مفتوحة.</td></tr>'}</table></div>
-  <div class="two"><div class="box tw"><h4 style="margin-top:0">الربحية حسب الموظف</h4><table><tr><th>الموظف</th><th>صفقات</th><th>المبيعات</th><th>الربح</th><th>الهامش</th></tr>${prow(grp(r => who(r.assigned_to)))}</table></div>
-   <div class="box tw"><h4 style="margin-top:0">الربحية حسب نوع المشروع</h4><table><tr><th>النوع</th><th>صفقات</th><th>المبيعات</th><th>الربح</th><th>الهامش</th></tr>${prow(grp(r => r.project_type))}</table></div></div>
-  <small class="mut">الربح تقريبي: مأخوذ من عرض السعر المقبول (أو آخر عرض) لكل صفقة.</small>`;
+  const frows = fk.map(k => [k, fc[k].n, fmt(fc[k].v), fmt(fc[k].w)]);
+  const lrows = countBy(lost, r => r.lost_reason).map(([k, v]) => [esc(k), v]);
+  const srows = countBy(reqs, r => cu(r.customer_id).source).map(([k, v]) => [esc(k), v]);
+  const trows = D.people.map(p => {
+    const sold = D.requests.filter(r => r.assigned_to === p.id && r.status === 'Won' && String(r.closed_at || '').slice(0, 7) === tMonth).reduce((s, r) => s + (r.won_value || 0), 0);
+    const tg = Number((D.targets.find(t => t.user_id === p.id && String(t.month || '').slice(0, 7) === tMonth) || {}).amount || 0);
+    return [esc(p.full_name), fmt(sold), `<input id="tg_${p.id}" type="number" value="${tg || ''}" style="width:120px">`, tg ? fmt(sold / tg * 100) + '%' : '-'];
+  });
+  const K = (t, v, s = '', c = '') => `<div class="kpi ${c}"><small>${t}</small><div>${v}</div>${s ? `<small>${s}</small>` : ''}</div>`;
+  const TB = (head, rows, empty) => `<div class="tw"><table><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.length ? rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${head.length}">${empty}</td></tr>`}</table></div>`;
+  return `<div class="tools no-print">
+    <button class="btn alt" onclick="setRep('month')">هذا الشهر</button><button class="btn alt" onclick="setRep('quarter')">هذا الربع</button>
+    <button class="btn alt" onclick="setRep('year')">هذه السنة</button><button class="btn alt" onclick="setRep('all')">كل الفترة</button>
+    <label style="display:flex;gap:6px;align-items:center;font-size:13px">من<input type="date" id="rf" value="${from}" style="width:auto"></label>
+    <label style="display:flex;gap:6px;align-items:center;font-size:13px">إلى<input type="date" id="rt" value="${to}" style="width:auto"></label>
+    <button class="btn" onclick="applyRep()">تطبيق</button>
+    <button class="btn alt" onclick="window.print()">طباعة / PDF</button>
+    <button class="btn alt" onclick="exportView()">تصدير Excel</button></div>
+  <div class="box"><h3 style="margin:0">تقرير Solar Gate CRM</h3><small class="mut">الفترة: ${from} → ${to} · تاريخ التقرير: ${today()}</small></div>
+  <div class="kpis">${K('طلبات جديدة', reqs.length)}${K('عملاء جدد', newC.length)}${K('صفقات مغلقة', won.length, '', 'hl')}${K('قيمة المبيعات (ج.م)', fmt(rev), '', 'hl')}${K('إجمالي الربح', fmt(profit))}${K('هامش الربح', rev ? fmt(profit / rev * 100) + '%' : '-')}${K('متوسط الصفقة', won.length ? fmt(rev / won.length) : 0)}${K('Win Rate', fmt(winRate) + '%', 'من الصفقات المغلقة')}${K('خسائر', lost.length)}</div>
+  <div class="box"><h4 style="margin-top:0">المبيعات حسب الشهر</h4>${TB(['الشهر', 'صفقات', 'مبيعات', 'ربح', 'تارجت', 'تحقيق'], mrows, 'لا توجد صفقات مغلقة في الفترة.')}</div>
+  <div class="box"><h4 style="margin-top:0">الأداء حسب الموظف</h4>${TB(['الموظف', 'طلبات', 'صفقات', 'مبيعات', 'ربح', 'هامش'], urows, 'لا توجد بيانات.')}</div>
+  <div class="two" style="grid-template-columns:repeat(auto-fit,minmax(430px,1fr))">
+   <div class="box"><h4 style="margin-top:0">المبيعات حسب نوع المشروع</h4>${TB(['النوع', 'صفقات', 'مبيعات', 'ربح', 'هامش'], grp(r => r.project_type), 'لا توجد صفقات.')}</div>
+   <div class="box"><h4 style="margin-top:0">المبيعات حسب نوع النظام</h4>${TB(['النظام', 'صفقات', 'مبيعات', 'ربح', 'هامش'], grp(r => r.system_type), 'لا توجد صفقات.')}</div>
+   <div class="box"><h4 style="margin-top:0">أسباب الخسارة</h4>${TB(['السبب', 'عدد'], lrows, 'لا يوجد.')}</div>
+   <div class="box"><h4 style="margin-top:0">مصادر العملاء</h4>${TB(['المصدر', 'عدد'], srows, 'لا يوجد.')}</div>
+  </div>
+  <div class="box"><h4 style="margin-top:0">توقعات المبيعات (الفرص المفتوحة)</h4><small class="mut">المرجّح = القيمة × احتمال المرحلة (5% إلى 75%) حسب شهر الشراء المتوقع.</small>${TB(['الشهر المتوقع', 'فرص', 'القيمة', 'المرجّح'], frows, 'لا توجد فرص مفتوحة.')}</div>
+  <div class="box"><h4 style="margin-top:0">التارجت الشهري لكل موظف</h4><div class="tools no-print" style="margin-bottom:10px"><input type="month" value="${tMonth}" style="width:auto" onchange="tMonth=this.value||tMonth;render()"></div>
+   ${TB(['الموظف', 'مبيعات الشهر', 'التارجت', 'التحقيق'], trows, 'لا يوجد موظفون.')}
+   <p class="no-print"><button class="btn" onclick="saveTargets()">حفظ التارجت</button></p></div>`;
 }
 async function saveTargets() {
   const rows = D.people.map(p => ({user_id: p.id, month: tMonth + '-01', amount: num(($('#tg_' + p.id) || {}).value)})).filter(r => r.amount !== null);
   const r = await db.from('targets').upsert(rows, {onConflict: 'user_id,month'});
   if (r.error) return alert(r.error.message); await load(); render();
+}
+
+// تصدير أي جدول ظاهر على الشاشة إلى Excel (كل جدول في ورقة)
+function exportView() {
+  const boxes = [...document.querySelectorAll('#main .box')].filter(b => b.querySelector('table'));
+  if (!boxes.length) return alert('مفيش جداول في الصفحة دي للتصدير');
+  const wb = XLSX.utils.book_new();
+  boxes.forEach((b, i) => {
+    const head = (b.querySelector('h4, h3') || {}).textContent || 'ورقة ' + (i + 1);
+    const name = (head.trim().slice(0, 26) + ' ' + (i + 1)).replace(/[\\\/?*\[\]:]/g, ' ').slice(0, 31);
+    const aoa = [...b.querySelectorAll('tr')].map(tr => [...tr.children].map(td => {
+      const inp = td.querySelector('input'); return inp ? inp.value : td.textContent.trim();
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), name);
+  });
+  XLSX.writeFile(wb, `SolarGate-${today()}.xlsx`);
 }
 
 // ---------- Audit ----------
