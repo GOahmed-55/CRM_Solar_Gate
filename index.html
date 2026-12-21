@@ -6,10 +6,14 @@
 <title>Solar Gate CRM</title>
 <style>
   :root{
-    --teal:#0f766e; --teal-2:#0d9488; --teal-soft:#e6f4f1;
-    --ink:#12211f; --muted:#64748b; --line:#e2e8ea;
-    --bg:#f4f7f7; --card:#ffffff; --danger:#b42318; --danger-soft:#fdeceb;
-    --ok:#0f7b4f; --ok-soft:#e6f6ee; --warn:#a35a00; --warn-soft:#fdf3e3;
+    /* هوية Solar Gate */
+    --navy:#15193F; --navy-2:#2A2F63; --navy-soft:#EEF0F7;
+    --orange:#F58220; --orange-2:#E06F0E; --orange-soft:#FEF1E4;
+    /* أسماء متوافقة مع بقية الستايل */
+    --teal:var(--navy); --teal-2:var(--navy-2); --teal-soft:var(--navy-soft);
+    --ink:#15193F; --muted:#5C6580; --line:#E2E5EF;
+    --bg:#F5F6FA; --card:#ffffff; --danger:#B42318; --danger-soft:#FDECEB;
+    --ok:#0F7B4F; --ok-soft:#E6F6EE; --warn:#8A5300; --warn-soft:#FDF3E3;
     --radius:14px;
   }
   *{box-sizing:border-box}
@@ -54,7 +58,8 @@
   .err.show{display:block}
 
   /* ---------- Shell ---------- */
-  header.top{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--line)}
+  header.top{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--line);
+    border-top:3px solid var(--orange)}
   .top-in{display:flex;align-items:center;gap:14px;padding:11px 20px;max-width:1500px;margin:0 auto}
   .top .brand h1{font-size:16px}
   .top .brand-mark{height:30px;width:auto}
@@ -67,10 +72,10 @@
   .badge-role{background:var(--teal-soft);color:#0b5f59;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700}
   .badge-role.rep{background:#eef2f6;color:#475569}
   nav.tabs{display:flex;gap:4px;padding:0 14px 0;max-width:1500px;margin:0 auto;overflow-x:auto}
-  nav.tabs button{background:none;border:none;padding:11px 13px;color:var(--muted);font-weight:600;
-    border-bottom:2px solid transparent;white-space:nowrap;font-size:14px}
+  nav.tabs button{background:none;border:none;padding:11px 10px;color:var(--muted);font-weight:600;
+    border-bottom:2px solid transparent;white-space:nowrap;font-size:13.5px}
   nav.tabs button:hover{color:var(--ink)}
-  nav.tabs button.on{color:var(--teal);border-bottom-color:var(--teal)}
+  nav.tabs button.on{color:var(--navy);border-bottom-color:var(--orange)}
   main{max-width:1500px;margin:0 auto;padding:20px}
 
   /* ---------- Cards / grids ---------- */
@@ -82,9 +87,16 @@
   .kpi .lab{font-size:12.5px;color:var(--muted);margin-bottom:6px}
   .kpi .val{font-size:24px;font-weight:700;letter-spacing:-.3px}
   .kpi .val small{font-size:12px;font-weight:600;color:var(--muted)}
+  .kpi .def{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.45}
+  .kpi.accent .def{color:#C9CEE6}
+  .btn.accent{background:var(--orange);color:var(--navy)}
+  .btn.accent:hover{background:var(--orange-2);color:#fff}
+  .pill{display:inline-block;background:var(--orange-soft);color:#8A4A00;border-radius:999px;
+    padding:2px 9px;font-size:11.5px;font-weight:700}
   .kpi.accent{background:var(--teal);border-color:var(--teal);color:#fff}
   .kpi.accent .lab{color:#cfeeea}
-  h2.sec{font-size:15px;margin:22px 0 10px;font-weight:700}
+  h2.sec{font-size:15px;margin:22px 0 10px;font-weight:700;border-inline-start:3px solid var(--orange);
+    padding-inline-start:9px}
   .card h3{margin:0 0 12px;font-size:14px;font-weight:700}
 
   /* ---------- Table ---------- */
@@ -101,15 +113,22 @@
   td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
   .empty{padding:26px;text-align:center;color:var(--muted);font-size:13.5px}
   .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}
-  .tag.t-new{background:#eef2ff;color:#3730a3}
+  .tag.t-new{background:var(--navy-soft);color:var(--navy)}
   .tag.t-study{background:#eef2f6;color:#334155}
   .tag.t-quoted{background:var(--warn-soft);color:var(--warn)}
   .tag.t-won,.tag.t-paid,.tag.t-active,.tag.t-done{background:var(--ok-soft);color:var(--ok)}
   .tag.t-lost,.tag.t-cancelled,.tag.t-overdue{background:var(--danger-soft);color:var(--danger)}
   .tag.t-open,.tag.t-due{background:#eef2ff;color:#3730a3}
   .tag.t-lead{background:#f1f5f9;color:#475569}
+  .tag.t-draft{background:#eef2f6;color:#334155}
+  .tag.t-sent{background:var(--navy-soft);color:var(--navy)}
+  .tag.t-accepted{background:var(--ok-soft);color:var(--ok)}
+  .tag.t-rejected{background:var(--danger-soft);color:var(--danger)}
+  .tag.t-expired{background:#f1f5f9;color:#64748b}
+  .tag.t-partial{background:var(--warn-soft);color:var(--warn)}
   .row-actions{display:flex;gap:6px;justify-content:flex-end}
-  .link{background:none;border:none;color:var(--teal);font-weight:600;padding:2px 4px;font-size:13px}
+  .link{background:none;border:none;color:var(--navy-2);font-weight:600;padding:2px 4px;font-size:13px}
+  .link:hover{color:var(--orange-2)}
   .link.del{color:var(--danger)}
   .muted{color:var(--muted);font-size:12.5px}
   .strong{font-weight:700}
@@ -148,7 +167,7 @@
   .bars{display:flex;flex-direction:column;gap:9px}
   .bar-row{display:grid;grid-template-columns:120px 1fr 70px;gap:10px;align-items:center;font-size:13px}
   .bar{height:9px;background:var(--teal-soft);border-radius:999px;overflow:hidden}
-  .bar i{display:block;height:100%;background:var(--teal)}
+  .bar i{display:block;height:100%;background:var(--orange)}
   @media print{
     header.top,nav.tabs,.toolbar,#toast,.row-actions,.no-print{display:none !important}
     body{background:#fff}
@@ -206,10 +225,12 @@
       <button data-tab="dash" class="on">لوحة التحكم</button>
       <button data-tab="customers">العملاء</button>
       <button data-tab="requests">الطلبات</button>
+      <button data-tab="quotations">عروض الأسعار</button>
       <button data-tab="activities">المتابعات</button>
       <button data-tab="contracts">العقود</button>
       <button data-tab="payments">الدفعات</button>
       <button data-tab="report">التقرير</button>
+      <button data-tab="team" id="tabTeam">الفريق</button>
       <button data-tab="users" id="tabUsers">المستخدمون</button>
     </nav>
   </header>
@@ -228,16 +249,16 @@
 
 /* ---------- 1) الإعداد ---------- */
 const SUPABASE_URL = 'https://ksvgniarbzfvcvvryuiz.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_GT4cYmtXamkMFWMUhhO-dw_jOGCBSmi';   // Settings → API → anon public
+const SUPABASE_ANON_KEY = 'sb_publishable_GT4cYmtXamkMFWMUhhO-dw_jOGCBSmi';    // Settings → API → anon public
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const state = {
   me: null, isManager: false,
   staff: {},                    // id → {id, full_name, role}
-  customers: [], requests: [], activities: [], contracts: [], payments: [],
+  customers: [], requests: [], activities: [], contracts: [], payments: [], quotations: [],
   tab: 'dash', q: '',
-  f: { cType: '', rStatus: '', aState: '', pState: '' }
+  f: { cType: '', rStatus: '', aState: '', pState: '', qStatus: '', qLatest: true, repFrom: '', repTo: '' }
 };
 
 const $  = (s, r = document) => r.querySelector(s);
@@ -290,6 +311,7 @@ const STATUS_AR = {
   'lost': 'خسارة', 'cancelled': 'ملغي', 'canceled': 'ملغي',
   'cold': 'بارد', 'warm': 'دافئ', 'hot': 'ساخن',
   'due': 'مستحقة', 'partial': 'جزئي', 'paid': 'مدفوعة', 'overdue': 'متأخرة',
+  'draft': 'مسودة', 'sent': 'مرسل', 'accepted': 'مقبول', 'rejected': 'مرفوض', 'expired': 'منتهي',
   'done': 'تم', 'open': 'مفتوح',
   'call': 'تليفون', 'visit': 'زيارة', 'whatsapp': 'واتساب', 'meeting': 'اجتماع',
   'site_survey': 'معاينة موقع', 'email': 'إيميل',
@@ -376,14 +398,15 @@ async function loadStaff() {
 }
 
 async function loadAll() {
-  const [customers, requests, activities, contracts, payments] = await Promise.all([
+  const [customers, requests, activities, contracts, payments, quotations] = await Promise.all([
     sb.from('customers').select('*').order('created_at', { ascending: false }),
     sb.from('requests').select('*').order('created_at', { ascending: false }),
     sb.from('activities').select('*').order('next_followup', { ascending: true }),
     sb.from('contracts').select('*').order('created_at', { ascending: false }),
-    sb.from('payments').select('*').order('due_date', { ascending: true })
+    sb.from('payments').select('*').order('due_date', { ascending: true }),
+    sb.from('quotations').select('*').order('request_id', { ascending: true })
   ]);
-  for (const r of [customers, requests, activities, contracts, payments]) {
+  for (const r of [customers, requests, activities, contracts, payments, quotations]) {
     if (r.error) throw r.error;
   }
   state.customers = customers.data || [];
@@ -391,6 +414,7 @@ async function loadAll() {
   state.activities = activities.data || [];
   state.contracts = contracts.data || [];
   state.payments = payments.data || [];
+  state.quotations = quotations.data || [];
 }
 
 async function boot() {
@@ -425,6 +449,8 @@ async function boot() {
     rb.textContent = state.isManager ? 'مدير' : 'سيلز';
     rb.className = 'badge-role' + (state.isManager ? '' : ' rep');
     $('#tabUsers').classList.toggle('hide', !state.isManager);
+    const teamTab = $('#tabTeam');
+    if (teamTab) teamTab.classList.toggle('hide', !state.isManager);
 
     $('#login').classList.add('hide');
     $('#app').classList.remove('hide');
@@ -438,7 +464,7 @@ async function boot() {
 
 /* ---------- 5) التبويبات والرسم ---------- */
 function setTab(t) {
-  if (t === 'users' && !state.isManager) return;
+  if ((t === 'users' || t === 'team') && !state.isManager) return;
   state.tab = t;
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   render();
@@ -455,10 +481,12 @@ function render() {
   if (state.tab === 'dash') v.innerHTML = viewDash();
   else if (state.tab === 'customers') v.innerHTML = viewCustomers();
   else if (state.tab === 'requests') v.innerHTML = viewRequests();
+  else if (state.tab === 'quotations') v.innerHTML = viewQuotations();
   else if (state.tab === 'activities') v.innerHTML = viewActivities();
   else if (state.tab === 'contracts') v.innerHTML = viewContracts();
   else if (state.tab === 'payments') v.innerHTML = viewPayments();
   else if (state.tab === 'report') v.innerHTML = viewReport();
+  else if (state.tab === 'team') v.innerHTML = viewTeam();
   else if (state.tab === 'users') v.innerHTML = viewUsers();
   bindView();
 }
@@ -509,84 +537,7 @@ function fieldHTML(f, val) {
   return `<div class="field ${f.full ? 'full' : ''}"><label>${esc(f.label)}${f.req ? ' *' : ''}</label>${inner}</div>`;
 }
 
-/* ---------- 8) لوحة التحكم ---------- */
-function viewDash() {
-  const openReqs = state.requests.filter(isOpenReq);
-  const dueActs = state.activities.filter(a => !actDone(a) && a.next_followup && String(a.next_followup).slice(0, 10) <= todayISO());
-  const latePays = state.payments.filter(p => payState(p) === 'overdue');
-  const lateTotal = latePays.reduce((s, p) => s + Math.max(0, Number(p.amount || 0) - Number(p.paid_amount || 0)), 0);
-  const pipeline = openReqs.reduce((s, r) => s + Number(r.budget || 0), 0);
-
-  const nextActs = dueActs.slice(0, 6).map(a => {
-    const r = R(a.request_id), c = custOfRequest(r);
-    return `<tr>
-      <td>${esc(c ? c.name : '—')}</td>
-      <td>${esc(a.next_action || label(a.type))}</td>
-      <td class="num">${esc(dt(a.next_followup))} ${actLate(a) ? '<span class="tag t-overdue">متأخرة</span>' : ''}</td>
-      <td><button class="link" data-act="edit-activity" data-id="${a.id}">سجّل</button></td>
-    </tr>`;
-  }).join('');
-
-  const lateRows = latePays.slice(0, 6).map(p => {
-    const c = custOfPayment(p);
-    return `<tr>
-      <td>${esc(c ? c.name : '—')}</td>
-      <td class="num">${esc(money(Number(p.amount || 0) - Number(p.paid_amount || 0)))}</td>
-      <td class="num">${esc(dt(p.due_date))}</td>
-      <td><button class="link" data-act="pay-collect" data-id="${p.id}">تم الاستلام</button></td>
-    </tr>`;
-  }).join('');
-
-  const contractsTotal = state.contracts.reduce((s, k) => s + Number(k.value || 0), 0);
-  const collected = state.payments.reduce((s, p) => s + Number(p.paid_amount || 0), 0);
-
-  return `
-  <div class="grid g4">
-    <div class="card kpi accent">
-      <div class="lab">${state.isManager ? 'كل العملاء' : 'عملائي'}</div>
-      <div class="val">${state.customers.length}</div>
-    </div>
-    <div class="card kpi">
-      <div class="lab">طلبات مفتوحة</div>
-      <div class="val">${openReqs.length} <small>بقيمة ${num(pipeline)} ج.م</small></div>
-    </div>
-    <div class="card kpi">
-      <div class="lab">متابعات مستحقة (النهاردة أو متأخرة)</div>
-      <div class="val">${dueActs.length}</div>
-    </div>
-    <div class="card kpi">
-      <div class="lab">دفعات متأخرة</div>
-      <div class="val" style="color:${latePays.length ? 'var(--danger)' : 'inherit'}">${money(lateTotal)}</div>
-    </div>
-  </div>
-
-  <h2 class="sec">متابعات محتاجة تصرف</h2>
-  <div class="table-wrap">
-    <table><thead><tr><th>العميل</th><th>المتابعة</th><th>الميعاد</th><th></th></tr></thead>
-    <tbody>${nextActs || emptyRow(4, 'مفيش متابعات مستحقة — تمام')}</tbody></table>
-  </div>
-
-  <div class="grid g2" style="margin-top:18px">
-    <div>
-      <h2 class="sec">دفعات متأخرة</h2>
-      <div class="table-wrap">
-        <table><thead><tr><th>العميل</th><th>المتبقي</th><th>الاستحقاق</th><th></th></tr></thead>
-        <tbody>${lateRows || emptyRow(4, 'مفيش دفعات متأخرة')}</tbody></table>
-      </div>
-    </div>
-    <div>
-      <h2 class="sec">ملخص سريع</h2>
-      <div class="card">
-        <table style="font-size:13.5px"><tbody>
-          <tr><td>عقود</td><td class="num strong">${state.contracts.length}</td></tr>
-          <tr><td>إجمالي قيمة العقود</td><td class="num strong">${money(contractsTotal)}</td></tr>
-          <tr><td>المحصّل</td><td class="num strong" style="color:var(--ok)">${money(collected)}</td></tr>
-          <tr><td>المتبقي</td><td class="num strong">${money(Math.max(0, contractsTotal - collected))}</td></tr>
-        </tbody></table>
-      </div>
-    </div>
-  </div>`;
-}
+/* ---------- 8) لوحة التحكم — اتنتقلت لنسخة v5 تحت ---------- */
 
 /* ---------- 9) العملاء ---------- */
 function custRows() {
@@ -1226,6 +1177,15 @@ function doExport(kind) {
         return [k.contract_no, c ? c.name : '', r ? (r.code || r.id) : '', k.value, paid,
           Number(k.value || 0) - paid, k.contract_date, k.delivery_date];
       }));
+  } else if (kind === 'quotations') {
+    const latest = latestVersionByRequest();
+    exportCSV('عروض الأسعار',
+      ['الطلب', 'العميل', 'النسخة', 'نوع المحطة', 'kW', 'السعر', 'العملة', 'الحالة', 'صالح حتى'],
+      quoteRows().map(q => {
+        const r = R(q.request_id), c = custOfRequest(r);
+        return [r ? (r.code || r.id) : '', c ? c.name : '', q.version, q.station_type,
+          q.capacity_kw, q.price, q.currency, label(q.status), q.valid_until];
+      }));
   } else if (kind === 'payments') {
     exportCSV('الدفعات',
       ['العميل', 'العقد', 'البيان', 'المبلغ', 'مدفوع', 'الاستحقاق', 'التحصيل', 'الحالة'],
@@ -1459,6 +1419,17 @@ const ACTIONS = {
   'pay-collect': (id) => collectPayment(id),
   'del-payment': (id) => delPayment(id),
 
+  'new-quote': () => openQuoteForm(),
+  'edit-quote': (id) => openQuoteForm(id),
+  'del-quote': (id) => delQuote(id),
+  'quote-new-version': (id) => {
+    const q = state.quotations.find(x => sameId(x.id, id));
+    if (q) openQuoteForm(null, q);
+  },
+  'rep-detail': (id) => repDetail(id),
+  'export-json': () => exportJSON(),
+  'export-quotes': () => doExport('quotations'),
+
   'export-customers': () => doExport('customers'),
   'export-requests': () => doExport('requests'),
   'export-activities': () => doExport('activities'),
@@ -1477,6 +1448,12 @@ function bindView() {
   bind('#fReqStatus', 'rStatus');
   bind('#fActState', 'aState');
   bind('#fPayState', 'pState');
+  bind('#fQStatus', 'qStatus');
+
+  const qLatest = $('#fQLatest');
+  if (qLatest) {
+    qLatest.addEventListener('change', () => { state.f.qLatest = qLatest.checked; render(); });
+  }
   bind('#repFrom', 'repFrom');
   bind('#repTo', 'repTo');
 
@@ -1485,12 +1462,433 @@ function bindView() {
   });
 }
 
+/* ============================================================
+   v5 — KPIs / الفريق / عروض الأسعار / نسخ احتياطي
+   ============================================================ */
+
+/* ---------- 20) حساب المؤشرات ---------- */
+const WON  = ['won', 'closed won', 'won deal', 'مكسب', 'تم البيع'];
+const LOST = ['lost', 'closed lost', 'خسارة'];
+const CANCELLED = ['cancelled', 'canceled', 'ملغي'];
+
+const lc = v => String(v || '').trim().toLowerCase();
+const isWon  = r => WON.includes(lc(r.status));
+const isLost = r => LOST.includes(lc(r.status));
+const isCancelled = r => CANCELLED.includes(lc(r.status));
+const isOpen = r => !isWon(r) && !isLost(r) && !isCancelled(r);
+const dealValue = r => Number(r.won_value != null ? r.won_value : (r.budget || 0)) || 0;
+
+// filterFn(customer) → هل العميل داخل في الحساب
+function computeKpis(filterFn) {
+  const keep = filterFn || (() => true);
+  const custs = state.customers.filter(keep);
+  const custIds = custs.map(c => c.id);
+  const inScope = r => custIds.some(id => sameId(id, r.customer_id));
+  const reqs = state.requests.filter(inScope);
+  const reqIds = reqs.map(r => r.id);
+  const acts = state.activities.filter(a => reqIds.some(id => sameId(id, a.request_id)));
+
+  const won = reqs.filter(isWon);
+  const lost = reqs.filter(isLost);
+  const open = reqs.filter(isOpen);
+  const wonValue = won.reduce((s, r) => s + dealValue(r), 0);
+  const pipeline = open.reduce((s, r) => s + (Number(r.budget) || 0), 0);
+  const due = acts.filter(a => !actDone(a) && a.next_followup && String(a.next_followup).slice(0, 10) <= todayISO());
+  const late = acts.filter(actLate);
+
+  const pct = (n, d) => d > 0 ? Math.round((n / d) * 100) : 0;
+
+  return {
+    customers: custs.length,
+    requests: reqs.length,
+    open: open.length,
+    won: won.length,
+    lost: lost.length,
+    winRate: pct(won.length, won.length + lost.length),
+    wonValue,
+    pipeline,
+    avgDeal: won.length ? Math.round(wonValue / won.length) : 0,
+    convRate: pct(won.length, reqs.length),
+    due: due.length,
+    late: late.length
+  };
+}
+
+function kpiCard(label, value, def, accent, suffix) {
+  return `<div class="card kpi${accent ? ' accent' : ''}">
+    <div class="lab">${esc(label)}</div>
+    <div class="val">${value}${suffix ? ` <small>${esc(suffix)}</small>` : ''}</div>
+    <div class="def">${esc(def)}</div>
+  </div>`;
+}
+
+function kpiGrid(k) {
+  return `
+  <div class="grid g4">
+    ${kpiCard('عملاء', k.customers, 'العملاء المسندين ليك', true)}
+    ${kpiCard('طلبات', k.requests, 'كل طلبات عملائك')}
+    ${kpiCard('مفتوحة', k.open, 'مش Won ولا Lost')}
+    ${kpiCard('مكسب', k.won, 'طلبات حالتها Won')}
+  </div>
+  <div class="grid g4" style="margin-top:14px">
+    ${kpiCard('خسارة', k.lost, 'طلبات حالتها Lost')}
+    ${kpiCard('Win rate', k.winRate + '%', 'مكسب ÷ (مكسب + خسارة)')}
+    ${kpiCard('قيمة المكسب', num(k.wonValue), 'مجموع won_value (أو الميزانية لو فاضي)', false, 'ج.م')}
+    ${kpiCard('Pipeline', num(k.pipeline), 'مجموع ميزانية الطلبات المفتوحة', false, 'ج.م')}
+  </div>
+  <div class="grid g4" style="margin-top:14px">
+    ${kpiCard('متوسط الصفقة', num(k.avgDeal), 'قيمة المكسب ÷ عدد المكسوب', false, 'ج.م')}
+    ${kpiCard('معدل التحويل', k.convRate + '%', 'مكسب ÷ كل الطلبات')}
+    ${kpiCard('متابعات مستحقة', k.due, 'next_followup ≤ النهاردة ولسه مفتوحة')}
+    ${kpiCard('متابعات متأخرة', k.late, 'next_followup قبل النهاردة')}
+  </div>`;
+}
+
+/* ---------- 21) لوحة التحكم ---------- */
+function viewDash() {
+  const k = state.isManager ? computeKpis(null) : computeKpis(c => sameId(c.assigned_to, state.me.id));
+
+  const latePays = state.payments.filter(p => payState(p) === 'overdue');
+  const lateTotal = latePays.reduce((s, p) => s + Math.max(0, Number(p.amount || 0) - Number(p.paid_amount || 0)), 0);
+  const dueActs = state.activities.filter(a => !actDone(a) && a.next_followup && String(a.next_followup).slice(0, 10) <= todayISO());
+
+  const nextActs = dueActs.slice(0, 6).map(a => {
+    const r = R(a.request_id), c = custOfRequest(r);
+    return `<tr>
+      <td>${esc(c ? c.name : '—')}</td>
+      <td>${esc(a.next_action || label(a.type))}</td>
+      <td class="num">${esc(dt(a.next_followup))} ${actLate(a) ? '<span class="tag t-overdue">متأخرة</span>' : ''}</td>
+      <td><button class="link" data-act="edit-activity" data-id="${a.id}">سجّل</button></td>
+    </tr>`;
+  }).join('');
+
+  const lateRows = latePays.slice(0, 6).map(p => {
+    const c = custOfPayment(p);
+    return `<tr>
+      <td>${esc(c ? c.name : '—')}</td>
+      <td class="num">${esc(money(Number(p.amount || 0) - Number(p.paid_amount || 0)))}</td>
+      <td class="num">${esc(dt(p.due_date))}</td>
+      <td><button class="link" data-act="pay-collect" data-id="${p.id}">تم الاستلام</button></td>
+    </tr>`;
+  }).join('');
+
+  const contractsTotal = state.contracts.reduce((s, x) => s + Number(x.value || 0), 0);
+  const collected = state.payments.reduce((s, p) => s + Number(p.paid_amount || 0), 0);
+
+  return `
+  <h2 class="sec">${state.isManager ? 'أداء الفريق (كل السيلز)' : 'أدائي'}</h2>
+  ${kpiGrid(k)}
+
+  <h2 class="sec">متابعات محتاجة تصرف</h2>
+  <div class="table-wrap">
+    <table><thead><tr><th>العميل</th><th>المتابعة</th><th>الميعاد</th><th></th></tr></thead>
+    <tbody>${nextActs || emptyRow(4, 'مفيش متابعات مستحقة — تمام')}</tbody></table>
+  </div>
+
+  <div class="grid g2" style="margin-top:18px">
+    <div>
+      <h2 class="sec">دفعات متأخرة</h2>
+      <div class="table-wrap">
+        <table><thead><tr><th>العميل</th><th>المتبقي</th><th>الاستحقاق</th><th></th></tr></thead>
+        <tbody>${lateRows || emptyRow(4, 'مفيش دفعات متأخرة')}</tbody></table>
+      </div>
+    </div>
+    <div>
+      <h2 class="sec">ملخص مالي</h2>
+      <div class="card">
+        <table style="font-size:13.5px"><tbody>
+          <tr><td>عقود</td><td class="num strong">${state.contracts.length}</td></tr>
+          <tr><td>إجمالي قيمة العقود</td><td class="num strong">${money(contractsTotal)}</td></tr>
+          <tr><td>المحصّل</td><td class="num strong" style="color:var(--ok)">${money(collected)}</td></tr>
+          <tr><td>المتبقي</td><td class="num strong">${money(Math.max(0, contractsTotal - collected))}</td></tr>
+          <tr><td>دفعات متأخرة</td><td class="num strong" style="color:var(--danger)">${money(lateTotal)}</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ---------- 22) شاشة الفريق (مديرين) ---------- */
+function viewTeam() {
+  if (!state.isManager) return `<div class="card">الصفحة دي للمديرين بس.</div>`;
+
+  const reps = Object.values(state.staff).filter(p => p.role === 'sales_rep');
+  const all = computeKpis(null);
+
+  const rowFor = (p, k) => `<tr>
+    <td><button class="link" data-act="rep-detail" data-id="${p.id}">${esc(p.full_name || '—')}</button></td>
+    <td class="num">${k.customers}</td>
+    <td class="num">${k.requests}</td>
+    <td class="num">${k.open}</td>
+    <td class="num">${k.won}</td>
+    <td class="num">${k.lost}</td>
+    <td class="num">${k.winRate}%</td>
+    <td class="num">${num(k.wonValue)}</td>
+    <td class="num">${num(k.pipeline)}</td>
+    <td class="num">${num(k.avgDeal)}</td>
+    <td class="num">${k.convRate}%</td>
+    <td class="num">${k.late}</td>
+  </tr>`;
+
+  const body = reps.map(p => rowFor(p, computeKpis(c => sameId(c.assigned_to, p.id)))).join('');
+
+  return `
+  <h2 class="sec">أداء السيلز — جنب بعض</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th>السيلز</th><th>عملاء</th><th>طلبات</th><th>مفتوحة</th><th>مكسب</th><th>خسارة</th>
+        <th>Win rate</th><th>قيمة المكسب</th><th>Pipeline</th><th>متوسط الصفقة</th><th>تحويل</th><th>متأخرة</th>
+      </tr></thead>
+      <tbody>
+        ${body || emptyRow(12, 'مفيش سيلز مسجلين')}
+        <tr style="background:#F7F8FC;font-weight:700">
+          <td>إجمالي الفريق</td>
+          <td class="num">${all.customers}</td><td class="num">${all.requests}</td><td class="num">${all.open}</td>
+          <td class="num">${all.won}</td><td class="num">${all.lost}</td><td class="num">${all.winRate}%</td>
+          <td class="num">${num(all.wonValue)}</td><td class="num">${num(all.pipeline)}</td>
+          <td class="num">${num(all.avgDeal)}</td><td class="num">${all.convRate}%</td><td class="num">${all.late}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted" style="margin-top:8px">اضغط على اسم السيلز تشوف أرقامه هو بس وتفاصيل عملائه.</p>
+
+  <h2 class="sec">نسخة احتياطية (JSON)</h2>
+  <div class="card">
+    <p class="muted" style="margin:0 0 12px">
+      التصدير بينزّل كل الجداول + نسخة من المستخدمين (الاسم والدور بس، من غير أي أسرار).
+      الاستيراد بيرجع الداتا في عملية واحدة: بيضيف اللي مش موجود، وبيتخطى الموجود، وبيطلّع تقرير.
+    </p>
+    <div class="toolbar" style="margin:0">
+      <button class="btn" data-act="export-json">⬇ تصدير JSON</button>
+      <label class="btn ghost" style="margin:0;cursor:pointer">
+        ⬆ استيراد JSON
+        <input type="file" id="importFile" accept="application/json,.json" style="display:none">
+      </label>
+      <span class="muted">الاستيراد للمديرين فقط (متحقق منه في قاعدة البيانات كمان).</span>
+    </div>
+    <div id="importReport" style="margin-top:12px"></div>
+  </div>`;
+}
+
+function repDetail(id) {
+  const p = state.staff[id];
+  if (!p) return;
+  const k = computeKpis(c => sameId(c.assigned_to, id));
+  const custs = state.customers.filter(c => sameId(c.assigned_to, id));
+
+  openModal({
+    title: 'أداء ' + (p.full_name || '—'),
+    wide: true,
+    bodyHTML: `
+      ${kpiGrid(k)}
+      <h3 style="font-size:13.5px;margin:16px 0 8px">عملاؤه (${custs.length})</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>العميل</th><th>الموبايل</th><th>المدينة</th><th>طلبات</th></tr></thead>
+        <tbody>${custs.map(c => {
+          const n = state.requests.filter(r => sameId(r.customer_id, c.id)).length;
+          return `<tr><td>${esc(c.name)}</td><td class="num">${esc(nz(c.mobile))}</td><td>${esc(nz(c.city))}</td><td class="num">${n}</td></tr>`;
+        }).join('') || emptyRow(4, 'مفيش عملاء')}</tbody>
+      </table></div>`,
+    actions: [{ label: 'إغلاق' }]
+  });
+}
+
+/* ---------- 23) عروض الأسعار ---------- */
+const QUOTE_STATUS = ['draft', 'sent', 'accepted', 'rejected', 'expired'];
+const CURRENCIES = ['EGP', 'USD', 'EUR', 'SAR', 'AED'];
+
+function latestVersionByRequest() {
+  const map = {};
+  state.quotations.forEach(q => {
+    const k = String(q.request_id);
+    if (!map[k] || Number(q.version) > Number(map[k].version)) map[k] = q;
+  });
+  return map;
+}
+
+function quoteRows() {
+  const latest = latestVersionByRequest();
+  return state.quotations.filter(q => {
+    if (state.f.qLatest && !sameId(latest[String(q.request_id)].id, q.id)) return false;
+    if (state.f.qStatus && String(q.status || '') !== state.f.qStatus) return false;
+    if (!state.q) return true;
+    const r = R(q.request_id), c = custOfRequest(r) || {};
+    return matches([r && r.code, c.name, q.station_type, q.notes, q.currency].join(' '));
+  });
+}
+
+function viewQuotations() {
+  const latest = latestVersionByRequest();
+  const rows = quoteRows();
+
+  const body = rows.map(q => {
+    const r = R(q.request_id), c = custOfRequest(r) || {};
+    const isLatest = sameId(latest[String(q.request_id)].id, q.id);
+    return `<tr>
+      <td class="num muted">${esc(r ? (r.code || r.id) : '—')}</td>
+      <td>${esc(c.name || '—')}</td>
+      <td class="num">v${esc(q.version)} ${isLatest ? '<span class="pill">آخر نسخة</span>' : ''}</td>
+      <td>${esc(nz(q.station_type))}</td>
+      <td class="num">${esc(num(q.capacity_kw))}</td>
+      <td class="num">${esc(num(q.price))}</td>
+      <td>${esc(q.currency || 'EGP')}</td>
+      <td>${tag(q.status)}</td>
+      <td class="num">${esc(q.valid_until ? dt(q.valid_until) : '—')}</td>
+      <td class="row-actions">
+        <button class="link" data-act="quote-new-version" data-id="${q.id}">نسخة جديدة</button>
+        <button class="link" data-act="edit-quote" data-id="${q.id}">تعديل</button>
+        ${state.isManager ? `<button class="link del" data-act="del-quote" data-id="${q.id}">حذف</button>` : ''}
+      </td>
+    </tr>`;
+  }).join('');
+
+  const statuses = Array.from(new Set(state.quotations.map(q => q.status).filter(Boolean)));
+
+  return `
+  <div class="toolbar">
+    <button class="btn" data-act="new-quote">+ عرض سعر</button>
+    <select id="fQStatus">
+      <option value="">كل الحالات</option>
+      ${withDefaults(statuses, QUOTE_STATUS).map(s => `<option value="${esc(s)}" ${state.f.qStatus === s ? 'selected' : ''}>${esc(label(s))}</option>`).join('')}
+    </select>
+    <label class="muted" style="display:flex;align-items:center;gap:6px">
+      <input type="checkbox" id="fQLatest" ${state.f.qLatest ? 'checked' : ''}> آخر نسخة بس
+    </label>
+    <span class="muted">${rows.length} عرض</span>
+    <span class="spacer"></span>
+    <button class="btn ghost sm" data-act="export-quotes">تصدير Excel</button>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>الطلب</th><th>العميل</th><th>النسخة</th><th>نوع المحطة</th><th>kW</th><th>السعر</th><th>العملة</th><th>الحالة</th><th>صالح حتى</th><th></th></tr></thead>
+      <tbody>${body || emptyRow(10, 'مفيش عروض أسعار')}</tbody>
+    </table>
+  </div>`;
+}
+
+function openQuoteForm(id, copyFrom) {
+  const q = id ? state.quotations.find(x => sameId(x.id, id)) : null;
+  const src = q || copyFrom || {};
+  const fields = [
+    { k: 'request_id', label: 'الطلب', type: 'select', req: true,
+      opts: [['', '— اختر الطلب —']].concat(requestOptions()), val: src.request_id },
+    { k: 'station_type', label: 'نوع المحطة', type: 'select',
+      opts: [['', '—']].concat(PROJ_TYPES.map(x => [x, x])), val: src.station_type },
+    { k: 'capacity_kw', label: 'القدرة (kW)', type: 'number', step: true, val: src.capacity_kw },
+    { k: 'price', label: 'السعر', type: 'number', step: true, req: true, val: src.price },
+    { k: 'currency', label: 'العملة', type: 'select', opts: CURRENCIES.map(x => [x, x]), val: src.currency || 'EGP' },
+    { k: 'status', label: 'الحالة', type: 'datalist', opts: QUOTE_STATUS, val: src.status || 'draft' },
+    { k: 'valid_until', label: 'صالح حتى', type: 'date', val: src.valid_until },
+    { k: 'notes', label: 'ملاحظات', type: 'textarea', full: true, val: src.notes }
+  ];
+
+  openForm({
+    title: id ? 'تعديل عرض سعر' : (copyFrom ? 'نسخة جديدة من العرض' : 'عرض سعر جديد'),
+    fields,
+    extraHTML: copyFrom ? `<p class="muted">النسخة الجديدة هتاخد رقم أعلى تلقائيًا، والنسخة القديمة بتفضل زي ما هي.</p>` : '',
+    onSave: async (values) => {
+      const payload = Object.assign({}, values);
+      delete payload.version;   // الترقيم بيتحسب في قاعدة البيانات
+      const res = id
+        ? await sb.from('quotations').update(payload).eq('id', id)
+        : await sb.from('quotations').insert(payload);
+      if (res.error) throw res.error;
+      await loadAll(); render();
+      toast(id ? 'اتحدّث العرض' : 'اتضاف عرض جديد');
+    }
+  });
+}
+
+async function delQuote(id) {
+  if (!confirm('تأكيد حذف العرض؟')) return;
+  const { error } = await sb.from('quotations').delete().eq('id', id);
+  if (error) return fail(error, 'مش قادر أحذف');
+  await loadAll(); render(); toast('اتحذف');
+}
+
+/* ---------- 24) تصدير / استيراد JSON ---------- */
+function buildExport() {
+  return {
+    app: 'Solar Gate CRM',
+    version: 5,
+    exported_at: new Date().toISOString(),
+    exported_by: state.me ? state.me.full_name : null,
+    data: {
+      profiles: Object.values(state.staff).map(p => ({ id: p.id, full_name: p.full_name, role: p.role })),
+      customers: state.customers,
+      requests: state.requests,
+      contracts: state.contracts,
+      payments: state.payments,
+      activities: state.activities,
+      quotations: state.quotations
+    }
+  };
+}
+
+function exportJSON() {
+  const payload = buildExport();
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'solar-gate-crm-' + todayISO() + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast('تم تصدير نسخة كاملة');
+}
+
+async function importJSON(file) {
+  if (!state.isManager) { toast('الاستيراد للمديرين فقط', true); return; }
+  let parsed;
+  try {
+    parsed = JSON.parse(await file.text());
+  } catch (e) {
+    toast('الملف مش JSON صحيح', true);
+    return;
+  }
+  const data = parsed && parsed.data ? parsed.data : parsed;
+  if (!data || typeof data !== 'object') { toast('الملف مش بالشكل المتوقع', true); return; }
+
+  const counts = ['customers', 'requests', 'contracts', 'payments', 'activities', 'quotations']
+    .map(t => t + ': ' + (Array.isArray(data[t]) ? data[t].length : 0)).join(' · ');
+
+  if (!confirm('هيتم استيراد الداتا دي:\n' + counts + '\n\nالموجود هيتخطى والجديد هيتضاف. نكمل؟')) return;
+
+  const btn = $('#importReport');
+  btn.innerHTML = '<span class="muted">جاري الاستيراد…</span>';
+  const { data: res, error } = await sb.rpc('crm_import', { p_data: data });
+  if (error) {
+    btn.innerHTML = `<div class="err show">فشل الاستيراد: ${esc(error.message || '')}</div>`;
+    return;
+  }
+  const rep = (res && res.report) || {};
+  const rows = Object.keys(rep).map(t => {
+    const x = rep[t];
+    return `<tr><td>${esc(t)}</td><td class="num">${x.total}</td><td class="num" style="color:var(--ok)">${x.added}</td><td class="num muted">${x.skipped}</td></tr>`;
+  }).join('');
+  btn.innerHTML = `
+    <div class="table-wrap" style="margin-top:6px">
+      <table><thead><tr><th>الجدول</th><th>في الملف</th><th>اتضاف</th><th>اتخطى</th></tr></thead>
+      <tbody>${rows || emptyRow(4, 'مفيش صفوف')}</tbody></table>
+    </div>`;
+  await loadAll(); render();
+  toast('خلص الاستيراد');
+}
+
+
 /* ---------- 19) التشغيل ---------- */
 $('#view').addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const fn = ACTIONS[el.dataset.act];
   if (fn) fn(el.dataset.id);
+});
+
+$('#view').addEventListener('change', e => {
+  if (e.target && e.target.id === 'importFile' && e.target.files && e.target.files[0]) {
+    importJSON(e.target.files[0]);
+  }
 });
 
 $('#loginForm').addEventListener('submit', signIn);
