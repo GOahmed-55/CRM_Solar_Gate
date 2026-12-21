@@ -222,21 +222,27 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ============================================================
-   1) الإعداد + أدوات مساعدة
+   Solar Gate CRM v4.1 — واجهة مطابقة لشكل قاعدة البيانات الحقيقي
+   (bigint للمفاتيح، profiles.id uuid، tech في jsonb)
    ============================================================ */
+
+/* ---------- 1) الإعداد ---------- */
 const SUPABASE_URL = 'https://ksvgniarbzfvcvvryuiz.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_GT4cYmtXamkMFWMUhhO-dw_jOGCBSmi';  // Settings → API → anon public
+const SUPABASE_ANON_KEY = 'sb_publishable_GT4cYmtXamkMFWMUhhO-dw_jOGCBSmi';   // Settings → API → anon public
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const state = {
-  me: null, isManager: false, staff: {},
+  me: null, isManager: false,
+  staff: {},                    // id → {id, full_name, role}
   customers: [], requests: [], activities: [], contracts: [], payments: [],
-  tab: 'dash', q: ''
+  tab: 'dash', q: '',
+  f: { cType: '', rStatus: '', aState: '', pState: '' }
 };
 
 const $  = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const sameId = (a, b) => String(a) === String(b);
 
 function esc(v) {
   return String(v == null ? '' : v)
@@ -262,10 +268,8 @@ function todayISO() {
   const d = new Date();
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
-function daysFromNow(n) {
-  const d = new Date(); d.setDate(d.getDate() + n);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
+function isOverdue(dateStr) { return !!dateStr && String(dateStr).slice(0, 10) < todayISO(); }
+
 function toast(msg, bad) {
   const el = document.createElement('div');
   el.className = 'toast' + (bad ? ' bad' : '');
@@ -273,41 +277,67 @@ function toast(msg, bad) {
   $('#toast').appendChild(el);
   setTimeout(() => el.remove(), bad ? 6000 : 3200);
 }
-function who(id) {
-  const p = state.staff[id];
-  return p ? (p.full_name || p.email || '—') : '—';
-}
 function fail(err, fallback) {
   console.error(err);
-  const m = (err && (err.message || err.error_description || err.hint)) || '';
-  toast(fallback ? fallback + (m ? ' — ' + m : '') : (m || 'حصل خطأ'), true);
+  const m = (err && (err.message || err.error_description || err.hint || err.details)) || '';
+  toast((fallback || 'حصل خطأ') + (m ? ' — ' + m : ''), true);
 }
-const STATUS_AR = {
-  lead: 'مهتم', qualified: 'مؤهل', quoted: 'عرض سعر', won: 'تم البيع', lost: 'خسارة', inactive: 'غير نشط',
-  new: 'جديد', study: 'دراسة', negotiating: 'تفاوض', cancelled: 'ملغي',
-  open: 'مفتوح', done: 'تم', draft: 'مسودة', active: 'نشط', completed: 'مكتمل',
-  due: 'مستحقة', paid: 'مدفوعة'
-};
-const tag = (v) => `<span class="tag t-${esc(v || 'lead')}">${esc(STATUS_AR[v] || v || '—')}</span>`;
-const KIND_AR = { call: 'تليفون', visit: 'زيارة', whatsapp: 'واتساب', meeting: 'اجتماع', site_survey: 'معاينة موقع', email: 'إيميل' };
 
-function isOverdue(dateStr) {
-  return !!dateStr && dateStr < todayISO();
+/* ---------- 2) قواميس العرض ---------- */
+const STATUS_AR = {
+  'new lead': 'جديد', 'new': 'جديد', 'contacted': 'تم التواصل', 'qualified': 'مؤهل',
+  'proposal': 'عرض سعر', 'quoted': 'عرض سعر', 'negotiation': 'تفاوض', 'won': 'تم البيع',
+  'lost': 'خسارة', 'cancelled': 'ملغي', 'canceled': 'ملغي',
+  'cold': 'بارد', 'warm': 'دافئ', 'hot': 'ساخن',
+  'due': 'مستحقة', 'partial': 'جزئي', 'paid': 'مدفوعة', 'overdue': 'متأخرة',
+  'done': 'تم', 'open': 'مفتوح',
+  'call': 'تليفون', 'visit': 'زيارة', 'whatsapp': 'واتساب', 'meeting': 'اجتماع',
+  'site_survey': 'معاينة موقع', 'email': 'إيميل',
+  'residential': 'سكني', 'commercial': 'تجاري', 'industrial': 'صناعي',
+  'agricultural': 'زراعي', 'government': 'حكومي'
+};
+function label(v) {
+  if (v === null || v === undefined || v === '') return '—';
+  return STATUS_AR[String(v).toLowerCase()] || v;
+}
+const CLOSED = ['won', 'lost', 'cancelled', 'canceled', 'مكتمل', 'تم البيع', 'خسارة', 'ملغي'];
+function isOpenReq(r) { return !CLOSED.includes(String(r.status || '').toLowerCase()); }
+
+function tag(v, extra) {
+  const key = String(v == null ? '' : v).toLowerCase().replace(/\s+/g, '-');
+  return `<span class="tag t-${esc(key)}${extra ? ' ' + extra : ''}">${esc(label(v))}</span>`;
+}
+
+/* ---------- 3) علاقات ---------- */
+const C = id => state.customers.find(x => sameId(x.id, id)) || null;
+const R = id => state.requests.find(x => sameId(x.id, id)) || null;
+const K = id => state.contracts.find(x => sameId(x.id, id)) || null;
+
+function custOfRequest(r) { return r ? C(r.customer_id) : null; }
+function custOfContract(k) { const r = k ? R(k.request_id) : null; return custOfRequest(r); }
+function custOfPayment(p) { const k = p ? K(p.contract_id) : null; return custOfContract(k); }
+
+function paidOfContract(id) {
+  return state.payments
+    .filter(p => sameId(p.contract_id, id))
+    .reduce((s, p) => s + Number(p.paid_amount || 0), 0);
 }
 function payState(p) {
-  if (p.status === 'paid') return 'paid';
-  if (p.status === 'cancelled') return 'cancelled';
+  const amt = Number(p.amount || 0), paid = Number(p.paid_amount || 0);
+  if (amt > 0 && paid >= amt) return 'paid';
+  if (paid > 0) return isOverdue(p.due_date) ? 'overdue' : 'partial';
   return isOverdue(p.due_date) ? 'overdue' : 'due';
 }
-function contractPaid(contractId) {
-  return state.payments
-    .filter(p => p.contract_id === contractId && p.status === 'paid')
-    .reduce((s, p) => s + Number(p.amount || 0), 0);
+function actDone(a) { return !!(a.result && String(a.result).trim()) || !!(a.feedback && String(a.feedback).trim()); }
+function actLate(a) { return !actDone(a) && a.next_followup && isOverdue(a.next_followup); }
+
+function who(id) {
+  const p = state.staff[id];
+  if (!p) return '—';
+  return p.full_name || '—';
 }
 
-/* ============================================================
-   2) الدخول + تحميل الداتا
-   ============================================================ */
+/* ---------- 4) الدخول ---------- */
 function showLogin(msg) {
   $('#app').classList.add('hide');
   $('#login').classList.remove('hide');
@@ -320,7 +350,7 @@ async function signIn(e) {
   e.preventDefault();
   const btn = $('#loginBtn');
   btn.disabled = true;
-  const { data, error } = await sb.auth.signInWithPassword({
+  const { error } = await sb.auth.signInWithPassword({
     email: $('#email').value.trim(), password: $('#pass').value
   });
   btn.disabled = false;
@@ -328,8 +358,17 @@ async function signIn(e) {
   await boot();
 }
 
+async function signOut() {
+  await sb.auth.signOut();
+  state.me = null; state.isManager = false;
+  state.staff = {};
+  state.customers = []; state.requests = []; state.activities = [];
+  state.contracts = []; state.payments = [];
+  showLogin();
+}
+
 async function loadStaff() {
-  const { data, error } = await sb.from('profiles').select('id,email,full_name,role,is_active').order('full_name');
+  const { data, error } = await sb.from('profiles').select('id,full_name,role').order('full_name');
   if (error) throw error;
   state.staff = {};
   (data || []).forEach(p => { state.staff[p.id] = p; });
@@ -340,7 +379,7 @@ async function loadAll() {
   const [customers, requests, activities, contracts, payments] = await Promise.all([
     sb.from('customers').select('*').order('created_at', { ascending: false }),
     sb.from('requests').select('*').order('created_at', { ascending: false }),
-    sb.from('activities').select('*').order('due_date', { ascending: true }),
+    sb.from('activities').select('*').order('next_followup', { ascending: true }),
     sb.from('contracts').select('*').order('created_at', { ascending: false }),
     sb.from('payments').select('*').order('due_date', { ascending: true })
   ]);
@@ -359,17 +398,18 @@ async function boot() {
     const { data: { session } } = await sb.auth.getSession();
     if (!session) { showLogin(); return; }
 
-    const { data: me, error: e1 } = await sb.from('profiles')
-      .select('id,email,full_name,role,is_active').eq('id', session.user.id).maybeSingle();
-    if (e1) throw e1;
+    const { data: me, error } = await sb.from('profiles')
+      .select('id,full_name,role').eq('id', session.user.id).maybeSingle();
+    if (error) throw error;
+
     if (!me) {
       await sb.auth.signOut();
-      showLogin('حسابك موجود بس مالوش صلاحية في النظام. كلم المدير يضيفك في جدول profiles.');
+      showLogin('حسابك موجود بس مالوش بروفايل في النظام. كلم المدير يضيفك في جدول profiles.');
       return;
     }
-    if (me.is_active === false) {
+    if (me.role !== 'manager' && me.role !== 'sales_rep') {
       await sb.auth.signOut();
-      showLogin('حسابك متوقف. كلم المدير.');
+      showLogin('دور حسابك («' + me.role + '») مش متعرّف في النسخة الجديدة. لازم يتحوّل لـ manager أو sales_rep.');
       return;
     }
 
@@ -379,8 +419,8 @@ async function boot() {
     await loadStaff();
     await loadAll();
 
-    $('#whoName').textContent = me.full_name || me.email;
-    $('#whoMail').textContent = me.email || '';
+    $('#whoName').textContent = me.full_name || '—';
+    $('#whoMail').textContent = state.isManager ? 'مدير النظام' : 'سيلز';
     const rb = $('#whoRole');
     rb.textContent = state.isManager ? 'مدير' : 'سيلز';
     rb.className = 'badge-role' + (state.isManager ? '' : ' rep');
@@ -396,17 +436,7 @@ async function boot() {
   }
 }
 
-async function signOut() {
-  await sb.auth.signOut();
-  state.me = null; state.isManager = false;
-  state.customers = []; state.requests = []; state.activities = [];
-  state.contracts = []; state.payments = []; state.staff = {};
-  showLogin();
-}
-
-/* ============================================================
-   3) التبويبات + البحث
-   ============================================================ */
+/* ---------- 5) التبويبات والرسم ---------- */
 function setTab(t) {
   if (t === 'users' && !state.isManager) return;
   state.tab = t;
@@ -436,38 +466,79 @@ function render() {
 function emptyRow(cols, msg) {
   return `<tr><td colspan="${cols}"><div class="empty">${esc(msg)}</div></td></tr>`;
 }
-/* ============================================================
-   4) لوحة التحكم
-   ============================================================ */
-state.f = { cStatus: '', rStatus: '', aStatus: 'open', pStatus: '' };
 
+/* ---------- 6) خيارات مرنة (datalist) ---------- */
+function distinct(col, table) {
+  const set = new Set();
+  (state[table] || []).forEach(r => {
+    const v = r[col];
+    if (v !== null && v !== undefined && String(v).trim() !== '') set.add(String(v));
+  });
+  return Array.from(set);
+}
+function withDefaults(list, defaults) {
+  const out = list.slice();
+  defaults.forEach(d => { if (!out.some(x => x.toLowerCase() === d.toLowerCase())) out.push(d); });
+  return out;
+}
+const REQ_STATUSES = () => withDefaults(distinct('status', 'requests'), ['New Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost']);
+const PRIORITIES   = () => withDefaults(distinct('priority', 'requests'), ['Cold', 'Warm', 'Hot']);
+const CUST_TYPES   = () => withDefaults(distinct('customer_type', 'customers'), ['residential', 'commercial', 'industrial', 'agricultural', 'government']);
+const SOURCES      = () => withDefaults(distinct('source', 'customers'), ['فيسبوك', 'معرض', 'توصية عميل', 'واتساب', 'تليفون']);
+const ACT_TYPES    = () => withDefaults(distinct('type', 'activities'), ['call', 'visit', 'whatsapp', 'meeting', 'site_survey', 'email']);
+/* ---------- 7) حقول الفورم ---------- */
+function fieldHTML(f, val) {
+  const v = val === null || val === undefined ? '' : val;
+  const attrs = `${f.tech ? 'data-tech="1"' : ''} ${f.step ? 'step="any"' : ''} ${f.ph ? `placeholder="${esc(f.ph)}"` : ''}`;
+  let inner;
+
+  if (f.type === 'select') {
+    inner = `<select name="${f.k}">
+      ${(f.opts || []).map(([ov, ol]) =>
+        `<option value="${esc(ov)}" ${String(ov) === String(v) ? 'selected' : ''}>${esc(ol)}</option>`).join('')}
+    </select>`;
+  } else if (f.type === 'datalist') {
+    const id = 'dl_' + f.k + '_' + Math.random().toString(36).slice(2, 7);
+    inner = `<input name="${f.k}" value="${esc(v)}" list="${id}" ${attrs}>
+      <datalist id="${id}">${(f.opts || []).map(o => `<option value="${esc(o)}"></option>`).join('')}</datalist>`;
+  } else if (f.type === 'textarea') {
+    inner = `<textarea name="${f.k}" ${attrs}>${esc(v)}</textarea>`;
+  } else {
+    inner = `<input name="${f.k}" type="${f.type || 'text'}" value="${esc(v)}" ${attrs}>`;
+  }
+  return `<div class="field ${f.full ? 'full' : ''}"><label>${esc(f.label)}${f.req ? ' *' : ''}</label>${inner}</div>`;
+}
+
+/* ---------- 8) لوحة التحكم ---------- */
 function viewDash() {
-  const openReq = state.requests.filter(r => ['new', 'study', 'quoted', 'negotiating'].includes(r.status));
-  const dueActs = state.activities.filter(a => a.status === 'open' && a.due_date && a.due_date <= todayISO());
+  const openReqs = state.requests.filter(isOpenReq);
+  const dueActs = state.activities.filter(a => !actDone(a) && a.next_followup && String(a.next_followup).slice(0, 10) <= todayISO());
   const latePays = state.payments.filter(p => payState(p) === 'overdue');
-  const lateTotal = latePays.reduce((s, p) => s + Number(p.amount || 0), 0);
-  const activeContracts = state.contracts.filter(c => c.status === 'active');
-  const pipeline = state.requests
-    .filter(r => ['new', 'study', 'quoted', 'negotiating'].includes(r.status))
-    .reduce((s, r) => s + Number(r.value_estimate || 0), 0);
+  const lateTotal = latePays.reduce((s, p) => s + Math.max(0, Number(p.amount || 0) - Number(p.paid_amount || 0)), 0);
+  const pipeline = openReqs.reduce((s, r) => s + Number(r.budget || 0), 0);
 
-  const custName = id => (state.customers.find(c => c.id === id) || {}).name || '—';
+  const nextActs = dueActs.slice(0, 6).map(a => {
+    const r = R(a.request_id), c = custOfRequest(r);
+    return `<tr>
+      <td>${esc(c ? c.name : '—')}</td>
+      <td>${esc(a.next_action || label(a.type))}</td>
+      <td class="num">${esc(dt(a.next_followup))} ${actLate(a) ? '<span class="tag t-overdue">متأخرة</span>' : ''}</td>
+      <td><button class="link" data-act="edit-activity" data-id="${a.id}">سجّل</button></td>
+    </tr>`;
+  }).join('');
 
-  const nextActs = dueActs.slice(0, 6).map(a => `
-    <tr>
-      <td>${esc(custName(a.customer_id))}</td>
-      <td>${esc(a.subject || KIND_AR[a.kind] || '—')}</td>
-      <td class="num">${esc(dt(a.due_date))} ${isOverdue(a.due_date) ? '<span class="tag t-overdue">متأخرة</span>' : ''}</td>
-      <td><button class="link" data-act="done-activity" data-id="${a.id}">تم</button></td>
-    </tr>`).join('');
-
-  const lateRows = latePays.slice(0, 6).map(p => `
-    <tr>
-      <td>${esc(custName(p.customer_id))}</td>
-      <td class="num">${esc(money(p.amount))}</td>
+  const lateRows = latePays.slice(0, 6).map(p => {
+    const c = custOfPayment(p);
+    return `<tr>
+      <td>${esc(c ? c.name : '—')}</td>
+      <td class="num">${esc(money(Number(p.amount || 0) - Number(p.paid_amount || 0)))}</td>
       <td class="num">${esc(dt(p.due_date))}</td>
-      <td><button class="link" data-act="pay-paid" data-id="${p.id}">تم الاستلام</button></td>
-    </tr>`).join('');
+      <td><button class="link" data-act="pay-collect" data-id="${p.id}">تم الاستلام</button></td>
+    </tr>`;
+  }).join('');
+
+  const contractsTotal = state.contracts.reduce((s, k) => s + Number(k.value || 0), 0);
+  const collected = state.payments.reduce((s, p) => s + Number(p.paid_amount || 0), 0);
 
   return `
   <div class="grid g4">
@@ -477,7 +548,7 @@ function viewDash() {
     </div>
     <div class="card kpi">
       <div class="lab">طلبات مفتوحة</div>
-      <div class="val">${openReq.length} <small>بقيمة ${num(pipeline)} ج.م</small></div>
+      <div class="val">${openReqs.length} <small>بقيمة ${num(pipeline)} ج.م</small></div>
     </div>
     <div class="card kpi">
       <div class="lab">متابعات مستحقة (النهاردة أو متأخرة)</div>
@@ -499,38 +570,30 @@ function viewDash() {
     <div>
       <h2 class="sec">دفعات متأخرة</h2>
       <div class="table-wrap">
-        <table><thead><tr><th>العميل</th><th>المبلغ</th><th>الاستحقاق</th><th></th></tr></thead>
+        <table><thead><tr><th>العميل</th><th>المتبقي</th><th>الاستحقاق</th><th></th></tr></thead>
         <tbody>${lateRows || emptyRow(4, 'مفيش دفعات متأخرة')}</tbody></table>
       </div>
     </div>
     <div>
       <h2 class="sec">ملخص سريع</h2>
       <div class="card">
-        <table style="font-size:13.5px">
-          <tbody>
-            <tr><td>عقود نشطة</td><td class="num strong">${activeContracts.length}</td></tr>
-            <tr><td>إجمالي قيمة العقود</td><td class="num strong">${money(state.contracts.reduce((s, c) => s + Number(c.value || 0), 0))}</td></tr>
-            <tr><td>المحصّل</td><td class="num strong" style="color:var(--ok)">${money(state.payments.filter(p => p.status === 'paid').reduce((s, p) => s + Number(p.amount || 0), 0))}</td></tr>
-            <tr><td>المتبقي</td><td class="num strong">${money(state.payments.filter(p => p.status !== 'paid' && p.status !== 'cancelled').reduce((s, p) => s + Number(p.amount || 0), 0))}</td></tr>
-          </tbody>
-        </table>
+        <table style="font-size:13.5px"><tbody>
+          <tr><td>عقود</td><td class="num strong">${state.contracts.length}</td></tr>
+          <tr><td>إجمالي قيمة العقود</td><td class="num strong">${money(contractsTotal)}</td></tr>
+          <tr><td>المحصّل</td><td class="num strong" style="color:var(--ok)">${money(collected)}</td></tr>
+          <tr><td>المتبقي</td><td class="num strong">${money(Math.max(0, contractsTotal - collected))}</td></tr>
+        </tbody></table>
       </div>
     </div>
   </div>`;
 }
 
-/* ============================================================
-   5) العملاء
-   ============================================================ */
-const CATS = [['residential', 'سكني'], ['commercial', 'تجاري'], ['industrial', 'صناعي'], ['agricultural', 'زراعي'], ['government', 'حكومي']];
-const CUST_STATUS = [['lead', 'مهتم'], ['qualified', 'مؤهل'], ['quoted', 'عرض سعر'], ['won', 'تم البيع'], ['lost', 'خسارة'], ['inactive', 'غير نشط']];
-const SOURCES = ['معرض', 'فيسبوك', 'توصية عميل', 'واتساب', 'تليفون', 'الموقع', 'زيارة ميدانية', 'أخرى'];
-
+/* ---------- 9) العملاء ---------- */
 function custRows() {
   return state.customers.filter(c => {
-    if (state.f.cStatus && c.status !== state.f.cStatus) return false;
+    if (state.f.cType && String(c.customer_type || '') !== state.f.cType) return false;
     if (!state.q) return true;
-    return matches([c.name, c.company, c.phone, c.phone2, c.code, c.city, c.email].join(' '));
+    return matches([c.name, c.mobile, c.whatsapp, c.code, c.city, c.governorate, c.email, c.notes].join(' '));
   });
 }
 
@@ -538,26 +601,27 @@ function viewCustomers() {
   const rows = custRows();
   const body = rows.map(c => `
     <tr>
-      <td class="num muted">${esc(c.code || '')}</td>
+      <td class="num muted">${esc(c.code || c.id)}</td>
       <td><button class="link" data-act="open-customer" data-id="${c.id}">${esc(c.name)}</button></td>
-      <td>${esc(nz(c.company))}</td>
-      <td class="num">${esc(nz(c.phone))}</td>
+      <td class="num">${esc(nz(c.mobile))}</td>
       <td>${esc(nz(c.city))}</td>
-      <td>${tag(c.status)}</td>
+      <td>${esc(label(c.customer_type))}</td>
       <td>${esc(who(c.assigned_to))}</td>
-      <td class="muted">${esc(who(c.entered_by))}</td>
+      <td class="muted">${esc(who(c.created_by))}</td>
       <td class="row-actions">
         <button class="link" data-act="edit-customer" data-id="${c.id}">تعديل</button>
         ${state.isManager ? `<button class="link del" data-act="del-customer" data-id="${c.id}">حذف</button>` : ''}
       </td>
     </tr>`).join('');
 
+  const types = distinct('customer_type', 'customers');
+
   return `
   <div class="toolbar">
     <button class="btn" data-act="new-customer">+ عميل جديد</button>
-    <select id="fCustStatus">
-      <option value="">كل الحالات</option>
-      ${CUST_STATUS.map(([v, l]) => `<option value="${v}" ${state.f.cStatus === v ? 'selected' : ''}>${l}</option>`).join('')}
+    <select id="fCustType">
+      <option value="">كل الأنواع</option>
+      ${types.map(t => `<option value="${esc(t)}" ${state.f.cType === t ? 'selected' : ''}>${esc(label(t))}</option>`).join('')}
     </select>
     <span class="muted">${rows.length} عميل</span>
     <span class="spacer"></span>
@@ -565,8 +629,8 @@ function viewCustomers() {
   </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>الكود</th><th>العميل</th><th>الشركة</th><th>التليفون</th><th>المدينة</th><th>الحالة</th><th>المسؤول</th><th>أدخله</th><th></th></tr></thead>
-      <tbody>${body || emptyRow(9, 'مفيش عملاء مطابقين')}</tbody>
+      <thead><tr><th>الكود</th><th>العميل</th><th>الموبايل</th><th>المدينة</th><th>النوع</th><th>المسؤول</th><th>أدخله</th><th></th></tr></thead>
+      <tbody>${body || emptyRow(8, 'مفيش عملاء مطابقين')}</tbody>
     </table>
   </div>`;
 }
@@ -575,24 +639,21 @@ function customerFields(c) {
   c = c || {};
   const f = [
     { k: 'name', label: 'اسم العميل', req: true, val: c.name },
-    { k: 'company', label: 'الشركة / الجهة', val: c.company },
-    { k: 'phone', label: 'التليفون', type: 'tel', val: c.phone },
-    { k: 'phone2', label: 'تليفون إضافي', type: 'tel', val: c.phone2 },
+    { k: 'code', label: 'الكود (اختياري)', val: c.code, ph: 'CUS-0001' },
+    { k: 'mobile', label: 'الموبايل', type: 'tel', val: c.mobile },
+    { k: 'whatsapp', label: 'واتساب', type: 'tel', val: c.whatsapp },
     { k: 'email', label: 'الإيميل', type: 'email', val: c.email },
-    { k: 'city', label: 'المدينة / المركز', val: c.city },
     { k: 'governorate', label: 'المحافظة', val: c.governorate },
-    { k: 'category', label: 'نوع العميل', type: 'select', opts: CATS, val: c.category || 'residential' },
-    { k: 'source', label: 'مصدر العميل', type: 'select', opts: SOURCES.map(s => [s, s]), val: c.source },
-    { k: 'status', label: 'الحالة', type: 'select', opts: CUST_STATUS, val: c.status || 'lead' },
-    { k: 'address', label: 'العنوان', full: true, val: c.address },
+    { k: 'city', label: 'المدينة / المركز', val: c.city },
+    { k: 'customer_type', label: 'نوع العميل', type: 'datalist', opts: CUST_TYPES(), val: c.customer_type },
+    { k: 'source', label: 'مصدر العميل', type: 'datalist', opts: SOURCES(), val: c.source },
     { k: 'notes', label: 'ملاحظات', type: 'textarea', full: true, val: c.notes }
   ];
   if (state.isManager) {
     f.splice(9, 0, {
       k: 'assigned_to', label: 'المسؤول', type: 'select',
-      opts: [['', '— بدون —']].concat(Object.values(state.staff)
-        .filter(p => p.is_active !== false)
-        .map(p => [p.id, (p.full_name || p.email) + (p.role === 'manager' ? ' (مدير)' : '')])),
+      opts: [['', '— نفس المسؤول الافتراضي —']].concat(
+        Object.values(state.staff).map(p => [p.id, p.full_name || '—'])),
       val: c.assigned_to || ''
     });
   }
@@ -602,84 +663,92 @@ function customerFields(c) {
 async function saveCustomer(values, id) {
   const payload = Object.assign({}, values);
   if (payload.assigned_to === '') payload.assigned_to = null;
-  let res;
-  if (id) res = await sb.from('customers').update(payload).eq('id', id);
-  else res = await sb.from('customers').insert(payload);
+  const res = id
+    ? await sb.from('customers').update(payload).eq('id', id)
+    : await sb.from('customers').insert(payload);
   if (res.error) throw res.error;
-  await loadAll();
-  render();
+  await loadAll(); render();
   toast(id ? 'اتحدّث العميل' : 'اتضاف عميل جديد');
 }
 
 async function delCustomer(id) {
-  if (!confirm('تأكيد حذف العميل وكل طلباته ومتابعاته وعقوده ودفعاته؟')) return;
+  if (!confirm('تأكيد حذف العميل؟')) return;
   const { error } = await sb.from('customers').delete().eq('id', id);
   if (error) return fail(error, 'مش قادر أحذف');
   await loadAll(); render(); toast('اتحذف');
 }
 
 function openCustomer(id) {
-  const c = state.customers.find(x => x.id === id);
+  const c = C(id);
   if (!c) return;
-  const reqs = state.requests.filter(r => r.customer_id === id);
-  const acts = state.activities.filter(a => a.customer_id === id);
-  const cts = state.contracts.filter(x => x.customer_id === id);
-  const pays = state.payments.filter(p => p.customer_id === id);
-  const paid = pays.filter(p => p.status === 'paid').reduce((s, p) => s + Number(p.amount || 0), 0);
-  const open = pays.filter(p => payState(p) === 'overdue').reduce((s, p) => s + Number(p.amount || 0), 0);
+  const reqs = state.requests.filter(r => sameId(r.customer_id, id));
+  const reqIds = reqs.map(r => r.id);
+  const acts = state.activities.filter(a => reqIds.some(rid => sameId(rid, a.request_id)));
+  const cts = state.contracts.filter(k => reqIds.some(rid => sameId(rid, k.request_id)));
+  const ctIds = cts.map(k => k.id);
+  const pays = state.payments.filter(p => ctIds.some(kid => sameId(kid, p.contract_id)));
+  const paid = pays.reduce((s, p) => s + Number(p.paid_amount || 0), 0);
+  const rest = pays.reduce((s, p) => s + Math.max(0, Number(p.amount || 0) - Number(p.paid_amount || 0)), 0);
 
   openModal({
     title: c.name,
     wide: true,
     bodyHTML: `
       <div class="grid g4" style="margin-bottom:14px">
-        <div class="card kpi"><div class="lab">التليفون</div><div class="val" style="font-size:16px">${esc(nz(c.phone))}</div></div>
+        <div class="card kpi"><div class="lab">الموبايل</div><div class="val" style="font-size:16px">${esc(nz(c.mobile))}</div></div>
         <div class="card kpi"><div class="lab">المدينة</div><div class="val" style="font-size:16px">${esc(nz(c.city))}</div></div>
         <div class="card kpi"><div class="lab">المسؤول</div><div class="val" style="font-size:16px">${esc(who(c.assigned_to))}</div></div>
-        <div class="card kpi"><div class="lab">أدخله</div><div class="val" style="font-size:16px">${esc(who(c.entered_by))}</div></div>
+        <div class="card kpi"><div class="lab">أدخله</div><div class="val" style="font-size:16px">${esc(who(c.created_by))}</div></div>
       </div>
-      <p class="muted" style="margin:0 0 12px">${esc(nz(c.address))} · ${esc(c.governorate || '')} · ${tag(c.status)}</p>
+      <p class="muted" style="margin:0 0 12px">
+        ${esc(nz(c.governorate))} · ${esc(label(c.customer_type))} · ${esc(nz(c.source))}
+        ${c.whatsapp ? ' · واتساب: ' + esc(c.whatsapp) : ''}
+        ${c.email ? ' · ' + esc(c.email) : ''}
+      </p>
       ${c.notes ? `<div class="card" style="margin-bottom:14px"><b style="font-size:13px">ملاحظات:</b> <span style="font-size:13.5px">${esc(c.notes)}</span></div>` : ''}
+
       <h3 style="font-size:13.5px;margin:14px 0 8px">الطلبات (${reqs.length})</h3>
-      <div class="table-wrap"><table><thead><tr><th>الرقم</th><th>المشروع</th><th>النوع</th><th>kWp</th><th>الحالة</th></tr></thead><tbody>
-        ${reqs.map(r => `<tr><td class="num muted">${esc(r.request_no || '')}</td><td>${esc(nz(r.title))}</td><td>${esc(nz(r.system_type))}</td><td class="num">${esc(num(r.capacity_kwp))}</td><td>${tag(r.status)}</td></tr>`).join('') || emptyRow(5, 'مفيش طلبات')}
+      <div class="table-wrap"><table><thead><tr><th>الكود</th><th>النوع</th><th>kW</th><th>الميزانية</th><th>الحالة</th></tr></thead><tbody>
+        ${reqs.map(r => `<tr><td class="num muted">${esc(r.code || r.id)}</td><td>${esc(nz(r.system_type))}</td><td class="num">${esc(num(r.capacity_kw))}</td><td class="num">${esc(money(r.budget))}</td><td>${tag(r.status)}</td></tr>`).join('') || emptyRow(5, 'مفيش طلبات')}
       </tbody></table></div>
+
       <h3 style="font-size:13.5px;margin:14px 0 8px">المتابعات (${acts.length})</h3>
-      <div class="table-wrap"><table><thead><tr><th>النوع</th><th>الموضوع</th><th>الميعاد</th><th>الحالة</th></tr></thead><tbody>
-        ${acts.map(a => `<tr><td>${esc(KIND_AR[a.kind] || nz(a.kind))}</td><td>${esc(nz(a.subject))}</td><td class="num">${esc(dt(a.due_date))}</td><td>${tag(a.status)}</td></tr>`).join('') || emptyRow(4, 'مفيش متابعات')}
+      <div class="table-wrap"><table><thead><tr><th>النوع</th><th>المطلوب</th><th>الميعاد</th><th>النتيجة</th></tr></thead><tbody>
+        ${acts.map(a => `<tr><td>${esc(label(a.type))}</td><td>${esc(nz(a.next_action))}</td><td class="num">${esc(dt(a.next_followup))}</td><td>${esc(nz(a.result))}</td></tr>`).join('') || emptyRow(4, 'مفيش متابعات')}
       </tbody></table></div>
+
       <h3 style="font-size:13.5px;margin:14px 0 8px">العقود والدفعات (${cts.length} عقد / ${pays.length} دفعة)</h3>
-      <div class="table-wrap"><table><thead><tr><th>العقد</th><th>القيمة</th><th>الحالة</th><th>مدفوع</th></tr></thead><tbody>
-        ${cts.map(x => `<tr><td class="num muted">${esc(x.contract_no || '')}</td><td class="num">${esc(money(x.value))}</td><td>${tag(x.status)}</td><td class="num">${esc(money(contractPaid(x.id)))}</td></tr>`).join('') || emptyRow(4, 'مفيش عقود')}
+      <div class="table-wrap"><table><thead><tr><th>العقد</th><th>القيمة</th><th>مدفوع</th><th>الباقي</th></tr></thead><tbody>
+        ${cts.map(k => {
+          const p = paidOfContract(k.id);
+          return `<tr><td class="num muted">${esc(k.contract_no || k.id)}</td><td class="num">${esc(money(k.value))}</td><td class="num" style="color:var(--ok)">${esc(money(p))}</td><td class="num">${esc(money(Math.max(0, Number(k.value || 0) - p)))}</td></tr>`;
+        }).join('') || emptyRow(4, 'مفيش عقود')}
       </tbody></table></div>
-      <p class="muted" style="margin-top:10px">محصّل: <b>${esc(money(paid))}</b> · متأخر: <b style="color:var(--danger)">${esc(money(open))}</b></p>`,
+      <p class="muted" style="margin-top:10px">محصّل: <b>${esc(money(paid))}</b> · متأخر/باقي: <b style="color:var(--danger)">${esc(money(rest))}</b></p>`,
     actions: [{ label: 'إغلاق' }]
   });
 }
-/* ============================================================
-   6) الطلبات + البيانات الفنية
-   ============================================================ */
+
+/* ---------- 10) الطلبات ---------- */
 const PROJ_TYPES = ['On Grid', 'Off Grid', 'Hybrid', 'Solar Pump', 'Supply Only'];
 const SYS_TYPES = ['On Grid', 'Off Grid', 'Hybrid', 'Solar Pump', 'Supply Only'];
-const REQ_STATUS = [['new', 'جديد'], ['study', 'دراسة'], ['quoted', 'عرض سعر'], ['negotiating', 'تفاوض'], ['won', 'تم البيع'], ['lost', 'خسارة'], ['cancelled', 'ملغي']];
-const PRIORITIES = [['low', 'منخفضة'], ['normal', 'عادية'], ['high', 'عالية']];
 
 const TECH = {
   base: [
     { k: 'panel_brand', label: 'ماركة الموديول' },
     { k: 'panel_model', label: 'موديل الموديول' },
-    { k: 'panel_watt', label: 'قدرة الموديول (W)', type: 'number' },
+    { k: 'panel_watt', label: 'قدرة الموديول (W)', type: 'number', step: true },
     { k: 'panel_count', label: 'عدد الموديولات', type: 'number' },
     { k: 'inverter_brand', label: 'ماركة الإنفرتر' },
     { k: 'inverter_model', label: 'موديل الإنفرتر' },
-    { k: 'inverter_kw', label: 'قدرة الإنفرتر (kW)', type: 'number' },
+    { k: 'inverter_kw', label: 'قدرة الإنفرتر (kW)', type: 'number', step: true },
     { k: 'inverter_count', label: 'عدد الإنفرترات', type: 'number' },
     { k: 'structure_type', label: 'نوع الهيكل' },
     { k: 'roof_type', label: 'نوع السطح / الأرض' },
-    { k: 'tilt_deg', label: 'زاوية الميل (°)', type: 'number' },
-    { k: 'azimuth_deg', label: 'اتجاه الألواح (°)', type: 'number' },
-    { k: 'dc_cable_m', label: 'طول كابل DC (م)', type: 'number' },
-    { k: 'ac_cable_m', label: 'طول كابل AC (م)', type: 'number' },
+    { k: 'tilt_deg', label: 'زاوية الميل (°)', type: 'number', step: true },
+    { k: 'azimuth_deg', label: 'اتجاه الألواح (°)', type: 'number', step: true },
+    { k: 'dc_cable_m', label: 'طول كابل DC (م)', type: 'number', step: true },
+    { k: 'ac_cable_m', label: 'طول كابل AC (م)', type: 'number', step: true },
     { k: 'protection', label: 'لوحة الحمايات' },
     { k: 'earthing', label: 'التأريض' },
     { k: 'grid_connection', label: 'طريقة الربط بالشبكة' },
@@ -688,18 +757,18 @@ const TECH = {
   battery: [
     { k: 'battery_brand', label: 'ماركة البطارية' },
     { k: 'battery_model', label: 'موديل البطارية' },
-    { k: 'battery_kwh', label: 'سعة البطاريات (kWh)', type: 'number' },
+    { k: 'battery_kwh', label: 'سعة البطاريات (kWh)', type: 'number', step: true },
     { k: 'battery_count', label: 'عدد البطاريات', type: 'number' },
-    { k: 'battery_type', label: 'نوع البطارية (ليثيوم / جل / …)' }
+    { k: 'battery_type', label: 'نوع البطارية' }
   ],
   pump: [
     { k: 'pump_brand', label: 'ماركة الطلمبة' },
     { k: 'pump_type', label: 'نوع الطلمبة (غاطسة / سطحية)' },
-    { k: 'pump_kw', label: 'قدرة الطلمبة (kW)', type: 'number' },
-    { k: 'pump_head_m', label: 'إرتفاع الرفع / Head (م)', type: 'number' },
-    { k: 'pump_flow_m3h', label: 'التصرف (م³/ساعة)', type: 'number' },
-    { k: 'daily_water_m3', label: 'مياه يومية مطلوبة (م³)', type: 'number' },
-    { k: 'well_depth_m', label: 'عمق البئر (م)', type: 'number' },
+    { k: 'pump_kw', label: 'قدرة الطلمبة (kW)', type: 'number', step: true },
+    { k: 'pump_head_m', label: 'إرتفاع الرفع / Head (م)', type: 'number', step: true },
+    { k: 'pump_flow_m3h', label: 'التصرف (م³/ساعة)', type: 'number', step: true },
+    { k: 'daily_water_m3', label: 'مياه يومية مطلوبة (م³)', type: 'number', step: true },
+    { k: 'well_depth_m', label: 'عمق البئر (م)', type: 'number', step: true },
     { k: 'water_source', label: 'مصدر المياه' },
     { k: 'pipe_diameter', label: 'قطر المواسير' },
     { k: 'vfd_brand', label: 'الإنفرتر / VFD' }
@@ -722,43 +791,28 @@ function techFieldsFor(systemType) {
   return f;
 }
 
-function fieldHTML(f, val) {
-  const v = val === null || val === undefined ? '' : val;
-  let inner;
-  if (f.type === 'select') {
-    inner = `<select name="${f.k}" ${f.tech ? 'data-tech="1"' : ''}>
-      ${(f.opts || []).map(([ov, ol]) => `<option value="${esc(ov)}" ${String(ov) === String(v) ? 'selected' : ''}>${esc(ol)}</option>`).join('')}
-    </select>`;
-  } else if (f.type === 'textarea') {
-    inner = `<textarea name="${f.k}" ${f.tech ? 'data-tech="1"' : ''} placeholder="${esc(f.ph || '')}">${esc(v)}</textarea>`;
-  } else {
-    inner = `<input name="${f.k}" type="${f.type || 'text'}" value="${esc(v)}" ${f.tech ? 'data-tech="1"' : ''} placeholder="${esc(f.ph || '')}" ${f.step ? 'step="any"' : ''}>`;
-  }
-  return `<div class="field ${f.full ? 'full' : ''}"><label>${esc(f.label)}${f.req ? ' *' : ''}</label>${inner}</div>`;
-}
-
 function reqRows() {
   return state.requests.filter(r => {
-    if (state.f.rStatus && r.status !== state.f.rStatus) return false;
+    if (state.f.rStatus && String(r.status || '') !== state.f.rStatus) return false;
     if (!state.q) return true;
-    const c = state.customers.find(x => x.id === r.customer_id) || {};
-    return matches([r.request_no, r.title, r.system_type, r.project_type, c.name, c.company].join(' '));
+    const c = custOfRequest(r) || {};
+    return matches([r.code, r.system_type, r.project_type, c.name, c.mobile].join(' '));
   });
 }
 
 function viewRequests() {
   const rows = reqRows();
   const body = rows.map(r => {
-    const c = state.customers.find(x => x.id === r.customer_id) || {};
+    const c = custOfRequest(r) || {};
     return `<tr>
-      <td class="num muted">${esc(r.request_no || '')}</td>
+      <td class="num muted">${esc(r.code || r.id)}</td>
       <td>${esc(c.name || '—')}</td>
-      <td>${esc(nz(r.title))}</td>
       <td>${esc(nz(r.project_type))}</td>
       <td>${esc(nz(r.system_type))}</td>
-      <td class="num">${esc(num(r.capacity_kwp))}</td>
-      <td class="num">${esc(money(r.value_estimate))}</td>
+      <td class="num">${esc(num(r.capacity_kw))}</td>
+      <td class="num">${esc(money(r.budget))}</td>
       <td>${tag(r.status)}</td>
+      <td>${esc(label(r.priority))}</td>
       <td>${esc(who(r.assigned_to))}</td>
       <td class="row-actions">
         <button class="link" data-act="edit-request" data-id="${r.id}">تعديل</button>
@@ -772,7 +826,7 @@ function viewRequests() {
     <button class="btn" data-act="new-request">+ طلب جديد</button>
     <select id="fReqStatus">
       <option value="">كل الحالات</option>
-      ${REQ_STATUS.map(([v, l]) => `<option value="${v}" ${state.f.rStatus === v ? 'selected' : ''}>${l}</option>`).join('')}
+      ${REQ_STATUSES().map(s => `<option value="${esc(s)}" ${state.f.rStatus === s ? 'selected' : ''}>${esc(label(s))}</option>`).join('')}
     </select>
     <span class="muted">${rows.length} طلب</span>
     <span class="spacer"></span>
@@ -780,38 +834,39 @@ function viewRequests() {
   </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>الرقم</th><th>العميل</th><th>المشروع</th><th>نوع المشروع</th><th>نوع النظام</th><th>kWp</th><th>القيمة التقديرية</th><th>الحالة</th><th>المسؤول</th><th></th></tr></thead>
+      <thead><tr><th>الكود</th><th>العميل</th><th>نوع المشروع</th><th>نوع النظام</th><th>kW</th><th>الميزانية</th><th>الحالة</th><th>الأولوية</th><th>المسؤول</th><th></th></tr></thead>
       <tbody>${body || emptyRow(10, 'مفيش طلبات مطابقة')}</tbody>
     </table>
   </div>`;
 }
 
 function openRequestForm(id) {
-  const r = id ? state.requests.find(x => x.id === id) : null;
+  const r = id ? R(id) : null;
   const tech = (r && r.tech) ? r.tech : {};
-  const base = r || {};
+  const b = r || {};
 
   const fields = [
     { k: 'customer_id', label: 'العميل', type: 'select', req: true,
-      opts: state.customers.map(c => [c.id, c.name + (c.company ? ' — ' + c.company : '')]), val: base.customer_id },
-    { k: 'title', label: 'اسم المشروع', val: base.title },
-    { k: 'project_type', label: 'نوع المشروع', type: 'select', opts: PROJ_TYPES.map(x => [x, x]), val: base.project_type || 'On Grid' },
-    { k: 'system_type', label: 'نوع النظام', type: 'select', opts: SYS_TYPES.map(x => [x, x]), val: base.system_type || 'On Grid' },
-    { k: 'capacity_kwp', label: 'القدرة (kWp)', type: 'number', step: true, val: base.capacity_kwp },
-    { k: 'value_estimate', label: 'القيمة التقديرية (ج.م)', type: 'number', step: true, val: base.value_estimate },
-    { k: 'status', label: 'الحالة', type: 'select', opts: REQ_STATUS, val: base.status || 'new' },
-    { k: 'priority', label: 'الأولوية', type: 'select', opts: PRIORITIES, val: base.priority || 'normal' },
-    { k: 'expected_close', label: 'متوقع الإغلاق', type: 'date', val: base.expected_close },
-    { k: 'site_address', label: 'عنوان الموقع', val: base.site_address },
-    { k: 'notes', label: 'ملاحظات', type: 'textarea', full: true, val: base.notes }
+      opts: [['', '— اختر العميل —']].concat(state.customers.map(c => [c.id, c.name + (c.city ? ' — ' + c.city : '')])),
+      val: b.customer_id },
+    { k: 'code', label: 'كود الطلب', val: b.code },
+    { k: 'project_type', label: 'نوع المشروع', type: 'select', opts: PROJ_TYPES.map(x => [x, x]), val: b.project_type || 'On Grid' },
+    { k: 'system_type', label: 'نوع النظام', type: 'select', opts: SYS_TYPES.map(x => [x, x]), val: b.system_type || 'On Grid' },
+    { k: 'capacity_kw', label: 'القدرة (kW)', type: 'number', step: true, val: b.capacity_kw },
+    { k: 'budget', label: 'الميزانية (ج.م)', type: 'number', step: true, val: b.budget },
+    { k: 'status', label: 'الحالة', type: 'datalist', opts: REQ_STATUSES(), val: b.status || 'New Lead' },
+    { k: 'priority', label: 'الأولوية', type: 'datalist', opts: PRIORITIES(), val: b.priority || 'Cold' },
+    { k: 'score', label: 'التقييم (Score)', type: 'number', val: b.score },
+    { k: 'request_date', label: 'تاريخ الطلب', type: 'date', val: b.request_date },
+    { k: 'expected_date', label: 'متوقع الإغلاق', type: 'date', val: b.expected_date },
+    { k: 'won_value', label: 'قيمة البيع (لو تم)', type: 'number', step: true, val: b.won_value },
+    { k: 'lost_reason', label: 'سبب الخسارة (لو خسر)', full: true, val: b.lost_reason }
   ];
   if (state.isManager) {
-    fields.splice(10, 0, {
+    fields.splice(12, 0, {
       k: 'assigned_to', label: 'المسؤول', type: 'select',
-      opts: [['', '— نفس المسؤول الافتراضي —']].concat(Object.values(state.staff)
-        .filter(p => p.is_active !== false)
-        .map(p => [p.id, (p.full_name || p.email) + (p.role === 'manager' ? ' (مدير)' : '')])),
-      val: base.assigned_to || ''
+      opts: [['', '— نفس المسؤول الافتراضي —']].concat(Object.values(state.staff).map(p => [p.id, p.full_name || '—'])),
+      val: b.assigned_to || ''
     });
   }
 
@@ -819,7 +874,7 @@ function openRequestForm(id) {
     title: id ? 'تعديل طلب' : 'طلب جديد',
     fields,
     extraHTML: `<fieldset><legend>البيانات الفنية</legend><div class="tech-grid" id="techBox"></div>
-      <p class="muted" style="margin:8px 0 0">الحقول بتتغيّر حسب نوع النظام. سيب اللي مش عارفه فاضي.</p></fieldset>`,
+      <p class="muted" style="margin:8px 0 0">الحقول بتتغيّر حسب نوع النظام، وبتتخزن في <code>requests.tech</code>.</p></fieldset>`,
     onMount: (root) => {
       const box = $('#techBox', root);
       const sys = $('select[name="system_type"]', root);
@@ -851,37 +906,33 @@ async function delRequest(id) {
   if (error) return fail(error, 'مش قادر أحذف');
   await loadAll(); render(); toast('اتحذف');
 }
-
-/* ============================================================
-   7) المتابعات
-   ============================================================ */
-const KIND_LIST = [['call', 'تليفون'], ['visit', 'زيارة'], ['whatsapp', 'واتساب'], ['meeting', 'اجتماع'], ['site_survey', 'معاينة موقع'], ['email', 'إيميل']];
-const ACT_STATUS = [['open', 'مفتوح'], ['done', 'تم'], ['cancelled', 'ملغي']];
-
+/* ---------- 11) المتابعات ---------- */
 function actRows() {
   return state.activities.filter(a => {
-    if (state.f.aStatus && a.status !== state.f.aStatus) return false;
+    const done = actDone(a);
+    if (state.f.aState === 'due' && !(actLate(a) || (!done && a.next_followup && String(a.next_followup).slice(0, 10) === todayISO()))) return false;
+    if (state.f.aState === 'open' && done) return false;
+    if (state.f.aState === 'done' && !done) return false;
     if (!state.q) return true;
-    const c = state.customers.find(x => x.id === a.customer_id) || {};
-    return matches([a.subject, a.result, c.name, c.company].join(' '));
+    const r = R(a.request_id), c = custOfRequest(r) || {};
+    return matches([a.next_action, a.result, a.feedback, a.notes, c.name, r && r.code].join(' '));
   });
 }
 
 function viewActivities() {
   const rows = actRows();
   const body = rows.map(a => {
-    const c = state.customers.find(x => x.id === a.customer_id) || {};
-    const late = a.status === 'open' && isOverdue(a.due_date);
+    const r = R(a.request_id), c = custOfRequest(r) || {};
     return `<tr>
       <td>${esc(c.name || '—')}</td>
-      <td>${esc(KIND_AR[a.kind] || nz(a.kind))}</td>
-      <td>${esc(nz(a.subject))}</td>
-      <td class="num">${esc(dt(a.due_date))} ${late ? '<span class="tag t-overdue">متأخرة</span>' : ''}</td>
-      <td>${tag(a.status)}</td>
-      <td>${esc(who(a.assigned_to))}</td>
+      <td class="num muted">${esc(r ? (r.code || r.id) : '—')}</td>
+      <td>${esc(label(a.type))}</td>
+      <td>${esc(nz(a.next_action))}</td>
+      <td class="num">${esc(dt(a.next_followup))} ${actLate(a) ? '<span class="tag t-overdue">متأخرة</span>' : ''}</td>
+      <td>${actDone(a) ? `<span class="tag t-done">تم</span> ${esc(a.result || '')}` : '<span class="tag t-open">مفتوحة</span>'}</td>
+      <td>${esc(who(a.user_id))}</td>
       <td class="row-actions">
-        ${a.status === 'open' ? `<button class="link" data-act="done-activity" data-id="${a.id}">تم</button>` : ''}
-        <button class="link" data-act="edit-activity" data-id="${a.id}">تعديل</button>
+        <button class="link" data-act="edit-activity" data-id="${a.id}">${actDone(a) ? 'تعديل' : 'سجّل'}</button>
         ${state.isManager ? `<button class="link del" data-act="del-activity" data-id="${a.id}">حذف</button>` : ''}
       </td>
     </tr>`;
@@ -890,9 +941,11 @@ function viewActivities() {
   return `
   <div class="toolbar">
     <button class="btn" data-act="new-activity">+ متابعة</button>
-    <select id="fActStatus">
-      <option value="">كل الحالات</option>
-      ${ACT_STATUS.map(([v, l]) => `<option value="${v}" ${state.f.aStatus === v ? 'selected' : ''}>${l}</option>`).join('')}
+    <select id="fActState">
+      <option value="">الكل</option>
+      <option value="open" ${state.f.aState === 'open' ? 'selected' : ''}>مفتوحة</option>
+      <option value="due" ${state.f.aState === 'due' ? 'selected' : ''}>مستحقة النهاردة أو متأخرة</option>
+      <option value="done" ${state.f.aState === 'done' ? 'selected' : ''}>تمت</option>
     </select>
     <span class="muted">${rows.length} متابعة</span>
     <span class="spacer"></span>
@@ -900,33 +953,37 @@ function viewActivities() {
   </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>العميل</th><th>النوع</th><th>الموضوع</th><th>الميعاد</th><th>الحالة</th><th>المسؤول</th><th></th></tr></thead>
-      <tbody>${body || emptyRow(7, 'مفيش متابعات مطابقة')}</tbody>
+      <thead><tr><th>العميل</th><th>الطلب</th><th>النوع</th><th>المطلوب</th><th>الميعاد</th><th>الحالة</th><th>المسؤول</th><th></th></tr></thead>
+      <tbody>${body || emptyRow(8, 'مفيش متابعات مطابقة')}</tbody>
     </table>
   </div>`;
 }
 
+function requestOptions() {
+  return state.requests.map(r => {
+    const c = custOfRequest(r);
+    return [r.id, (c ? c.name : '—') + ' — ' + (r.code || '#' + r.id) + (r.system_type ? ' — ' + r.system_type : '')];
+  });
+}
+
 function openActivityForm(id) {
-  const a = id ? state.activities.find(x => x.id === id) : null;
+  const a = id ? state.activities.find(x => sameId(x.id, id)) : null;
   const b = a || {};
   const fields = [
-    { k: 'customer_id', label: 'العميل', type: 'select', req: true,
-      opts: state.customers.map(c => [c.id, c.name + (c.company ? ' — ' + c.company : '')]), val: b.customer_id },
-    { k: 'request_id', label: 'الطلب (اختياري)', type: 'select',
-      opts: [['', '— بدون —']].concat(state.requests.map(r => [r.id, (r.request_no || '') + ' — ' + (r.title || r.system_type || '')])), val: b.request_id || '' },
-    { k: 'kind', label: 'النوع', type: 'select', opts: KIND_LIST, val: b.kind || 'call' },
-    { k: 'due_date', label: 'الميعاد', type: 'date', val: b.due_date || todayISO() },
-    { k: 'status', label: 'الحالة', type: 'select', opts: ACT_STATUS, val: b.status || 'open' },
-    { k: 'subject', label: 'الموضوع', full: true, val: b.subject },
-    { k: 'result', label: 'النتيجة', type: 'textarea', full: true, val: b.result }
+    { k: 'request_id', label: 'الطلب', type: 'select', req: true,
+      opts: [['', '— اختر الطلب —']].concat(requestOptions()), val: b.request_id },
+    { k: 'type', label: 'النوع', type: 'datalist', opts: ACT_TYPES(), val: b.type || 'call' },
+    { k: 'next_followup', label: 'ميعاد المتابعة', type: 'date', val: b.next_followup || todayISO() },
+    { k: 'next_action', label: 'المطلوب / الخطوة الجاية', full: true, val: b.next_action },
+    { k: 'result', label: 'النتيجة (لو تمت)', full: true, val: b.result },
+    { k: 'feedback', label: 'ملاحظات العميل', type: 'textarea', full: true, val: b.feedback },
+    { k: 'notes', label: 'ملاحظات داخلية', type: 'textarea', full: true, val: b.notes }
   ];
 
   openForm({
     title: id ? 'تعديل متابعة' : 'متابعة جديدة',
     fields,
     onSave: async (values) => {
-      if (values.request_id === '') values.request_id = null;
-      if (values.status === 'done' && !values.done_at) values.done_at = new Date().toISOString();
       const res = id
         ? await sb.from('activities').update(values).eq('id', id)
         : await sb.from('activities').insert(values);
@@ -937,12 +994,6 @@ function openActivityForm(id) {
   });
 }
 
-async function markActivityDone(id) {
-  const { error } = await sb.from('activities').update({ status: 'done', done_at: new Date().toISOString() }).eq('id', id);
-  if (error) return fail(error, 'مش قادر أحدّث المتابعة');
-  await loadAll(); render(); toast('المتابعة اتقفلت');
-}
-
 async function delActivity(id) {
   if (!confirm('تأكيد حذف المتابعة؟')) return;
   const { error } = await sb.from('activities').delete().eq('id', id);
@@ -950,33 +1001,30 @@ async function delActivity(id) {
   await loadAll(); render(); toast('اتحذفت');
 }
 
-/* ============================================================
-   8) العقود
-   ============================================================ */
-const CT_STATUS = [['draft', 'مسودة'], ['active', 'نشط'], ['completed', 'مكتمل'], ['cancelled', 'ملغي']];
-
+/* ---------- 12) العقود ---------- */
 function viewContracts() {
-  const rows = state.contracts.filter(c => {
+  const rows = state.contracts.filter(k => {
     if (!state.q) return true;
-    const cu = state.customers.find(x => x.id === c.customer_id) || {};
-    return matches([c.contract_no, c.title, cu.name, cu.company].join(' '));
+    const c = custOfContract(k) || {};
+    return matches([k.contract_no, k.notes, c.name].join(' '));
   });
-  const body = rows.map(c => {
-    const cu = state.customers.find(x => x.id === c.customer_id) || {};
-    const paid = contractPaid(c.id);
-    const rest = Number(c.value || 0) - paid;
+  const body = rows.map(k => {
+    const c = custOfContract(k) || {};
+    const r = R(k.request_id);
+    const paid = paidOfContract(k.id);
+    const rest = Number(k.value || 0) - paid;
     return `<tr>
-      <td class="num muted">${esc(c.contract_no || '')}</td>
-      <td>${esc(cu.name || '—')}</td>
-      <td>${esc(nz(c.title))}</td>
-      <td class="num">${esc(money(c.value))}</td>
+      <td class="num muted">${esc(k.contract_no || k.id)}</td>
+      <td>${esc(c.name || '—')}</td>
+      <td class="num muted">${esc(r ? (r.code || r.id) : '—')}</td>
+      <td class="num">${esc(money(k.value))}</td>
       <td class="num" style="color:var(--ok)">${esc(money(paid))}</td>
       <td class="num" style="color:${rest > 0 ? 'var(--danger)' : 'inherit'}">${esc(money(rest))}</td>
-      <td>${tag(c.status)}</td>
-      <td class="num">${esc(dt(c.signed_date))}</td>
+      <td class="num">${esc(dt(k.contract_date))}</td>
+      <td class="num">${esc(dt(k.delivery_date))}</td>
       <td class="row-actions">
-        <button class="link" data-act="edit-contract" data-id="${c.id}">تعديل</button>
-        ${state.isManager ? `<button class="link del" data-act="del-contract" data-id="${c.id}">حذف</button>` : ''}
+        <button class="link" data-act="edit-contract" data-id="${k.id}">تعديل</button>
+        ${state.isManager ? `<button class="link del" data-act="del-contract" data-id="${k.id}">حذف</button>` : ''}
       </td>
     </tr>`;
   }).join('');
@@ -984,146 +1032,131 @@ function viewContracts() {
   return `
   <div class="toolbar">
     <button class="btn" data-act="new-contract">+ عقد</button>
-    <span class="muted">${rows.length} عقد · إجمالي ${money(rows.reduce((s, c) => s + Number(c.value || 0), 0))}</span>
+    <span class="muted">${rows.length} عقد · إجمالي ${money(rows.reduce((s, k) => s + Number(k.value || 0), 0))}</span>
     <span class="spacer"></span>
     <button class="btn ghost sm" data-act="export-contracts">تصدير Excel</button>
   </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>رقم العقد</th><th>العميل</th><th>الموضوع</th><th>القيمة</th><th>مدفوع</th><th>الباقي</th><th>الحالة</th><th>تاريخ التوقيع</th><th></th></tr></thead>
+      <thead><tr><th>رقم العقد</th><th>العميل</th><th>الطلب</th><th>القيمة</th><th>مدفوع</th><th>الباقي</th><th>تاريخ العقد</th><th>التسليم</th><th></th></tr></thead>
       <tbody>${body || emptyRow(9, 'مفيش عقود')}</tbody>
     </table>
   </div>`;
 }
 
 function openContractForm(id) {
-  const c = id ? state.contracts.find(x => x.id === id) : null;
-  const b = c || {};
+  const k = id ? K(id) : null;
+  const b = k || {};
   const fields = [
-    { k: 'customer_id', label: 'العميل', type: 'select', req: true,
-      opts: state.customers.map(x => [x.id, x.name + (x.company ? ' — ' + x.company : '')]), val: b.customer_id },
-    { k: 'request_id', label: 'الطلب (اختياري)', type: 'select',
-      opts: [['', '— بدون —']].concat(state.requests.map(r => [r.id, (r.request_no || '') + ' — ' + (r.title || r.system_type || '')])), val: b.request_id || '' },
-    { k: 'title', label: 'موضوع العقد', full: true, val: b.title },
+    { k: 'request_id', label: 'الطلب', type: 'select', req: true,
+      opts: [['', '— اختر الطلب —']].concat(requestOptions()), val: b.request_id },
+    { k: 'contract_no', label: 'رقم العقد', val: b.contract_no },
+    { k: 'contract_date', label: 'تاريخ العقد', type: 'date', val: b.contract_date || todayISO() },
     { k: 'value', label: 'قيمة العقد (ج.م)', type: 'number', step: true, req: true, val: b.value },
-    { k: 'status', label: 'الحالة', type: 'select', opts: CT_STATUS, val: b.status || 'draft' },
-    { k: 'signed_date', label: 'تاريخ التوقيع', type: 'date', val: b.signed_date },
-    { k: 'start_date', label: 'بداية التنفيذ', type: 'date', val: b.start_date },
-    { k: 'end_date', label: 'نهاية التنفيذ', type: 'date', val: b.end_date },
+    { k: 'delivery_date', label: 'تاريخ التسليم', type: 'date', val: b.delivery_date },
     { k: 'notes', label: 'ملاحظات', type: 'textarea', full: true, val: b.notes }
   ];
-  if (state.isManager) {
-    fields.splice(8, 0, {
-      k: 'assigned_to', label: 'المسؤول', type: 'select',
-      opts: [['', '— بدون —']].concat(Object.values(state.staff).filter(p => p.is_active !== false)
-        .map(p => [p.id, (p.full_name || p.email)])),
-      val: b.assigned_to || ''
-    });
-  }
 
   openForm({
     title: id ? 'تعديل عقد' : 'عقد جديد',
     fields,
     onSave: async (values) => {
-      if (values.request_id === '') values.request_id = null;
-      if (values.assigned_to === '') values.assigned_to = null;
       const res = id
         ? await sb.from('contracts').update(values).eq('id', id)
         : await sb.from('contracts').insert(values);
       if (res.error) throw res.error;
       await loadAll(); render();
-      toast(id ? 'اتحدّث العقد' : 'اتضاف عقد جديد');
+      toast(id ? 'اتحدّث العقد' : 'اتضاف عقد');
     }
   });
 }
 
 async function delContract(id) {
-  if (!confirm('تأكيد حذف العقد؟ الدفعات المرتبطة بيه هتتحذف معاه.')) return;
+  if (!confirm('تأكيد حذف العقد؟ الدفعات المرتبطة بيه هتفضل موجودة بس هتبقى بلا عقد.')) return;
   const { error } = await sb.from('contracts').delete().eq('id', id);
   if (error) return fail(error, 'مش قادر أحذف');
   await loadAll(); render(); toast('اتحذف');
 }
 
-/* ============================================================
-   9) الدفعات
-   ============================================================ */
-const PAY_STATUS = [['due', 'مستحقة'], ['paid', 'مدفوعة'], ['cancelled', 'ملغية']];
-
+/* ---------- 13) الدفعات ---------- */
 function viewPayments() {
   const rows = state.payments.filter(p => {
-    if (state.f.pStatus && payState(p) !== state.f.pStatus) return false;
+    if (state.f.pState && payState(p) !== state.f.pState) return false;
     if (!state.q) return true;
-    const c = state.customers.find(x => x.id === p.customer_id) || {};
-    return matches([c.name, c.company, p.reference, p.method].join(' '));
+    const c = custOfPayment(p) || {};
+    return matches([p.label, c.name].join(' '));
   });
   const body = rows.map(p => {
-    const c = state.customers.find(x => x.id === p.customer_id) || {};
+    const c = custOfPayment(p) || {};
+    const k = K(p.contract_id);
     const st = payState(p);
+    const rest = Number(p.amount || 0) - Number(p.paid_amount || 0);
     return `<tr>
       <td>${esc(c.name || '—')}</td>
+      <td class="num muted">${esc(k ? (k.contract_no || k.id) : '—')}</td>
+      <td>${esc(nz(p.label))}</td>
       <td class="num">${esc(money(p.amount))}</td>
+      <td class="num" style="color:var(--ok)">${esc(money(p.paid_amount))}</td>
+      <td class="num">${esc(money(rest > 0 ? rest : 0))}</td>
       <td class="num">${esc(dt(p.due_date))}</td>
       <td class="num">${esc(p.paid_date ? dt(p.paid_date) : '—')}</td>
-      <td>${esc(nz(p.method))}</td>
       <td>${tag(st)}</td>
       <td class="row-actions">
-        ${st !== 'paid' ? `<button class="link" data-act="pay-paid" data-id="${p.id}">تم الاستلام</button>` : ''}
+        ${st !== 'paid' ? `<button class="link" data-act="pay-collect" data-id="${p.id}">تم الاستلام</button>` : ''}
         <button class="link" data-act="edit-payment" data-id="${p.id}">تعديل</button>
         ${state.isManager ? `<button class="link del" data-act="del-payment" data-id="${p.id}">حذف</button>` : ''}
       </td>
     </tr>`;
   }).join('');
-  const due = rows.filter(p => payState(p) === 'due').reduce((s, p) => s + Number(p.amount || 0), 0);
-  const late = rows.filter(p => payState(p) === 'overdue').reduce((s, p) => s + Number(p.amount || 0), 0);
-  const paid = rows.filter(p => p.status === 'paid').reduce((s, p) => s + Number(p.amount || 0), 0);
+
+  const sum = (arr, k) => arr.reduce((s, x) => s + Number(x[k] || 0), 0);
+  const paid = sum(rows, 'paid_amount');
+  const due = rows.reduce((s, p) => s + Math.max(0, Number(p.amount || 0) - Number(p.paid_amount || 0)), 0);
 
   return `
   <div class="toolbar">
     <button class="btn" data-act="new-payment">+ دفعة</button>
-    <select id="fPayStatus">
+    <select id="fPayState">
       <option value="">كل الدفعات</option>
-      <option value="due" ${state.f.pStatus === 'due' ? 'selected' : ''}>مستحقة</option>
-      <option value="overdue" ${state.f.pStatus === 'overdue' ? 'selected' : ''}>متأخرة</option>
-      <option value="paid" ${state.f.pStatus === 'paid' ? 'selected' : ''}>مدفوعة</option>
+      <option value="due" ${state.f.pState === 'due' ? 'selected' : ''}>مستحقة</option>
+      <option value="partial" ${state.f.pState === 'partial' ? 'selected' : ''}>مدفوعة جزئيًا</option>
+      <option value="overdue" ${state.f.pState === 'overdue' ? 'selected' : ''}>متأخرة</option>
+      <option value="paid" ${state.f.pState === 'paid' ? 'selected' : ''}>مدفوعة</option>
     </select>
-    <span class="muted">محصّل ${money(paid)} · مستحق ${money(due)} · متأخر ${money(late)}</span>
+    <span class="muted">محصّل ${money(paid)} · متبقي ${money(due)}</span>
     <span class="spacer"></span>
     <button class="btn ghost sm" data-act="export-payments">تصدير Excel</button>
   </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>العميل</th><th>المبلغ</th><th>الاستحقاق</th><th>تاريخ التحصيل</th><th>الطريقة</th><th>الحالة</th><th></th></tr></thead>
-      <tbody>${body || emptyRow(7, 'مفيش دفعات')}</tbody>
+      <thead><tr><th>العميل</th><th>العقد</th><th>البيان</th><th>المبلغ</th><th>مدفوع</th><th>الباقي</th><th>الاستحقاق</th><th>التحصيل</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>${body || emptyRow(10, 'مفيش دفعات')}</tbody>
     </table>
   </div>`;
 }
 
 function openPaymentForm(id) {
-  const p = id ? state.payments.find(x => x.id === id) : null;
+  const p = id ? state.payments.find(x => sameId(x.id, id)) : null;
   const b = p || {};
+  const contractOpts = state.contracts.map(k => {
+    const c = custOfContract(k);
+    return [k.id, (k.contract_no || '#' + k.id) + ' — ' + (c ? c.name : '—') + ' — ' + money(k.value)];
+  });
+
   const fields = [
-    { k: 'contract_id', label: 'العقد', type: 'select',
-      opts: [['', '— بدون عقد —']].concat(state.contracts.map(c => {
-        const cu = state.customers.find(x => x.id === c.customer_id) || {};
-        return [c.id, (c.contract_no || '') + ' — ' + (cu.name || '') + ' — ' + money(c.value)];
-      })), val: b.contract_id || '' },
-    { k: 'customer_id', label: 'العميل', type: 'select', req: true,
-      opts: state.customers.map(x => [x.id, x.name]), val: b.customer_id },
-    { k: 'amount', label: 'المبلغ (ج.م)', type: 'number', step: true, req: true, val: b.amount },
+    { k: 'contract_id', label: 'العقد', type: 'select', req: true,
+      opts: [['', '— اختر العقد —']].concat(contractOpts), val: b.contract_id },
+    { k: 'label', label: 'البيان (مقدم / دفعة ٢ …)', val: b.label },
     { k: 'due_date', label: 'تاريخ الاستحقاق', type: 'date', val: b.due_date || todayISO() },
-    { k: 'paid_date', label: 'تاريخ التحصيل', type: 'date', val: b.paid_date },
-    { k: 'method', label: 'طريقة الدفع', type: 'select', opts: ['كاش', 'تحويل بنكي', 'شيك', 'محفظة إلكترونية', 'أخرى'].map(x => [x, x]), val: b.method },
-    { k: 'reference', label: 'المرجع / رقم الإيصال', val: b.reference },
-    { k: 'status', label: 'الحالة', type: 'select', opts: PAY_STATUS, val: b.status || 'due' },
-    { k: 'notes', label: 'ملاحظات', type: 'textarea', full: true, val: b.notes }
+    { k: 'amount', label: 'المبلغ (ج.م)', type: 'number', step: true, req: true, val: b.amount },
+    { k: 'paid_amount', label: 'المدفوع (ج.م)', type: 'number', step: true, val: b.paid_amount },
+    { k: 'paid_date', label: 'تاريخ التحصيل', type: 'date', val: b.paid_date }
   ];
 
   openForm({
     title: id ? 'تعديل دفعة' : 'دفعة جديدة',
     fields,
     onSave: async (values) => {
-      if (values.contract_id === '') values.contract_id = null;
-      if (values.status === 'paid' && !values.paid_date) values.paid_date = todayISO();
       const res = id
         ? await sb.from('payments').update(values).eq('id', id)
         : await sb.from('payments').insert(values);
@@ -1134,8 +1167,11 @@ function openPaymentForm(id) {
   });
 }
 
-async function markPaid(id) {
-  const { error } = await sb.from('payments').update({ status: 'paid', paid_date: todayISO() }).eq('id', id);
+async function collectPayment(id) {
+  const p = state.payments.find(x => sameId(x.id, id));
+  if (!p) return;
+  const { error } = await sb.from('payments')
+    .update({ paid_amount: p.amount, paid_date: todayISO() }).eq('id', id);
   if (error) return fail(error, 'مش قادر أسجل الدفعة');
   await loadAll(); render(); toast('اتسجلت كمدفوعة');
 }
@@ -1147,13 +1183,11 @@ async function delPayment(id) {
   await loadAll(); render(); toast('اتحذفت');
 }
 
-/* ============================================================
-   10) تصدير Excel (CSV يفتح في إكسل بالعربي)
-   ============================================================ */
+/* ---------- 14) تصدير Excel ---------- */
 function exportCSV(name, headers, rows) {
-  const esc2 = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const csv = [headers.map(esc2).join(',')]
-    .concat(rows.map(r => r.map(esc2).join(',')))
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const csv = [headers.map(q).join(',')]
+    .concat(rows.map(r => r.map(q).join(',')))
     .join('\r\n');
   const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
@@ -1163,29 +1197,46 @@ function exportCSV(name, headers, rows) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   toast('تم التصدير');
 }
+
 function doExport(kind) {
-  const cu = id => (state.customers.find(c => c.id === id) || {}).name || '';
+  const cn = id => { const c = C(id); return c ? c.name : ''; };
   if (kind === 'customers') {
-    exportCSV('العملاء', ['الكود', 'العميل', 'الشركة', 'التليفون', 'المدينة', 'المحافظة', 'الحالة', 'المسؤول', 'أدخله', 'تاريخ الإضافة'],
-      custRows().map(c => [c.code, c.name, c.company, c.phone, c.city, c.governorate, STATUS_AR[c.status] || c.status, who(c.assigned_to), who(c.entered_by), dt(c.created_at)]));
+    exportCSV('العملاء',
+      ['الكود', 'العميل', 'الموبايل', 'واتساب', 'الإيميل', 'المحافظة', 'المدينة', 'النوع', 'المصدر', 'المسؤول', 'أدخله', 'تاريخ الإضافة'],
+      custRows().map(c => [c.code, c.name, c.mobile, c.whatsapp, c.email, c.governorate, c.city,
+        label(c.customer_type), c.source, who(c.assigned_to), who(c.created_by), dt(c.created_at)]));
   } else if (kind === 'requests') {
-    exportCSV('الطلبات', ['الرقم', 'العميل', 'المشروع', 'نوع المشروع', 'نوع النظام', 'kWp', 'القيمة', 'الحالة', 'المسؤول'],
-      reqRows().map(r => [r.request_no, cu(r.customer_id), r.title, r.project_type, r.system_type, r.capacity_kwp, r.value_estimate, STATUS_AR[r.status] || r.status, who(r.assigned_to)]));
+    exportCSV('الطلبات',
+      ['الكود', 'العميل', 'نوع المشروع', 'نوع النظام', 'kW', 'الميزانية', 'الحالة', 'الأولوية', 'المسؤول', 'تاريخ الطلب'],
+      reqRows().map(r => [r.code, cn(r.customer_id), r.project_type, r.system_type, r.capacity_kw,
+        r.budget, label(r.status), label(r.priority), who(r.assigned_to), dt(r.request_date)]));
   } else if (kind === 'activities') {
-    exportCSV('المتابعات', ['العميل', 'النوع', 'الموضوع', 'الميعاد', 'الحالة', 'النتيجة'],
-      actRows().map(a => [cu(a.customer_id), KIND_AR[a.kind] || a.kind, a.subject, a.due_date, STATUS_AR[a.status] || a.status, a.result]));
+    exportCSV('المتابعات',
+      ['العميل', 'الطلب', 'النوع', 'المطلوب', 'الميعاد', 'النتيجة', 'المسؤول'],
+      actRows().map(a => {
+        const r = R(a.request_id), c = custOfRequest(r);
+        return [c ? c.name : '', r ? (r.code || r.id) : '', label(a.type), a.next_action,
+          a.next_followup, a.result, who(a.user_id)];
+      }));
   } else if (kind === 'contracts') {
-    exportCSV('العقود', ['رقم العقد', 'العميل', 'الموضوع', 'القيمة', 'مدفوع', 'الحالة', 'تاريخ التوقيع'],
-      state.contracts.map(c => [c.contract_no, cu(c.customer_id), c.title, c.value, contractPaid(c.id), STATUS_AR[c.status] || c.status, c.signed_date]));
+    exportCSV('العقود',
+      ['رقم العقد', 'العميل', 'الطلب', 'القيمة', 'مدفوع', 'الباقي', 'تاريخ العقد', 'التسليم'],
+      state.contracts.map(k => {
+        const c = custOfContract(k), r = R(k.request_id), paid = paidOfContract(k.id);
+        return [k.contract_no, c ? c.name : '', r ? (r.code || r.id) : '', k.value, paid,
+          Number(k.value || 0) - paid, k.contract_date, k.delivery_date];
+      }));
   } else if (kind === 'payments') {
-    exportCSV('الدفعات', ['العميل', 'المبلغ', 'الاستحقاق', 'تاريخ التحصيل', 'الطريقة', 'الحالة'],
-      state.payments.map(p => [cu(p.customer_id), p.amount, p.due_date, p.paid_date, p.method, STATUS_AR[payState(p)] || payState(p)]));
+    exportCSV('الدفعات',
+      ['العميل', 'العقد', 'البيان', 'المبلغ', 'مدفوع', 'الاستحقاق', 'التحصيل', 'الحالة'],
+      state.payments.map(p => {
+        const c = custOfPayment(p), k = K(p.contract_id);
+        return [c ? c.name : '', k ? (k.contract_no || k.id) : '', p.label, p.amount,
+          p.paid_amount, p.due_date, p.paid_date, label(payState(p))];
+      }));
   }
 }
-
-/* ============================================================
-   11) التقرير
-   ============================================================ */
+/* ---------- 15) التقرير ---------- */
 function repRange() {
   const d = new Date();
   const first = new Date(d.getFullYear(), d.getMonth(), 1);
@@ -1202,25 +1253,28 @@ function viewReport() {
   const { from, to } = repRange();
   const custs = state.customers.filter(c => inRange(c.created_at, from, to));
   const reqs = state.requests.filter(r => inRange(r.created_at, from, to));
-  const signed = state.contracts.filter(c => inRange(c.signed_date || c.created_at, from, to));
-  const collected = state.payments.filter(p => p.status === 'paid' && inRange(p.paid_date, from, to));
+  const signed = state.contracts.filter(k => inRange(k.contract_date || k.created_at, from, to));
+  const collected = state.payments.filter(p => p.paid_date && inRange(p.paid_date, from, to));
+  const collectedSum = collected.reduce((s, p) => s + Number(p.paid_amount || 0), 0);
   const late = state.payments.filter(p => payState(p) === 'overdue');
-  const sum = (arr, k) => arr.reduce((s, x) => s + Number(x[k] || 0), 0);
+  const lateSum = late.reduce((s, p) => s + Math.max(0, Number(p.amount || 0) - Number(p.paid_amount || 0)), 0);
 
-  const byStatus = REQ_STATUS.map(([v, l]) => ({ v, l, n: reqs.filter(r => r.status === v).length }));
+  const statuses = REQ_STATUSES();
+  const byStatus = statuses.map(s => ({ s, n: reqs.filter(r => String(r.status || '') === s).length }));
   const maxN = Math.max(1, ...byStatus.map(x => x.n));
 
-  const repRows = state.isManager ? Object.values(state.staff).map(p => {
-    const c = state.customers.filter(x => x.assigned_to === p.id);
-    const r = state.requests.filter(x => x.assigned_to === p.id);
-    const a = state.activities.filter(x => x.assigned_to === p.id && x.status === 'open' && x.due_date && x.due_date <= todayISO());
-    const ct = state.contracts.filter(x => x.assigned_to === p.id);
+  const teamRows = state.isManager ? Object.values(state.staff).map(p => {
+    const cs = state.customers.filter(c => sameId(c.assigned_to, p.id));
+    const rs = state.requests.filter(r => sameId(r.assigned_to, p.id));
+    const ks = state.contracts.filter(k => {
+      const r = R(k.request_id);
+      return r && sameId(r.assigned_to, p.id);
+    });
     return `<tr>
-      <td>${esc(p.full_name || p.email)} ${p.role === 'manager' ? '<span class="badge-role">مدير</span>' : ''}</td>
-      <td class="num">${c.length}</td>
-      <td class="num">${r.length}</td>
-      <td class="num">${a.length}</td>
-      <td class="num">${esc(money(sum(ct, 'value')))}</td>
+      <td>${esc(p.full_name || '—')} ${p.role === 'manager' ? '<span class="badge-role">مدير</span>' : ''}</td>
+      <td class="num">${cs.length}</td>
+      <td class="num">${rs.length}</td>
+      <td class="num">${esc(money(ks.reduce((s, k) => s + Number(k.value || 0), 0)))}</td>
     </tr>`;
   }).join('') : '';
 
@@ -1238,24 +1292,23 @@ function viewReport() {
   <div class="grid g4">
     <div class="card kpi"><div class="lab">عملاء جدد</div><div class="val">${custs.length}</div></div>
     <div class="card kpi"><div class="lab">طلبات جديدة</div><div class="val">${reqs.length}</div></div>
-    <div class="card kpi"><div class="lab">عقود موقعة</div><div class="val">${signed.length} <small>${num(sum(signed, 'value'))} ج.م</small></div></div>
-    <div class="card kpi"><div class="lab">محصّل في الفترة</div><div class="val">${money(sum(collected, 'amount'))}</div></div>
+    <div class="card kpi"><div class="lab">عقود في الفترة</div><div class="val">${signed.length} <small>${num(signed.reduce((s, k) => s + Number(k.value || 0), 0))} ج.م</small></div></div>
+    <div class="card kpi"><div class="lab">محصّل في الفترة</div><div class="val">${money(collectedSum)}</div></div>
   </div>
 
   <div class="grid g2" style="margin-top:18px">
     <div class="card">
-      <h3>الطلبات حسب الحالة</h3>
+      <h3>الطلبات الجديدة حسب الحالة</h3>
       <div class="bars">
-        ${byStatus.map(x => `<div class="bar-row"><span>${esc(x.l)}</span><span class="bar"><i style="width:${Math.round(x.n / maxN * 100)}%"></i></span><span class="num">${x.n}</span></div>`).join('')}
+        ${byStatus.map(x => `<div class="bar-row"><span>${esc(label(x.s))}</span><span class="bar"><i style="width:${Math.round(x.n / maxN * 100)}%"></i></span><span class="num">${x.n}</span></div>`).join('')}
       </div>
     </div>
     <div class="card">
       <h3>الموقف المالي (كل الفترات)</h3>
       <table style="font-size:13.5px"><tbody>
-        <tr><td>إجمالي العقود</td><td class="num strong">${esc(money(sum(state.contracts, 'value')))}</td></tr>
-        <tr><td>محصّل</td><td class="num strong" style="color:var(--ok)">${esc(money(state.payments.filter(p => p.status === 'paid').reduce((s, p) => s + Number(p.amount || 0), 0)))}</td></tr>
-        <tr><td>متأخر</td><td class="num strong" style="color:var(--danger)">${esc(money(sum(late, 'amount')))}</td></tr>
-        <tr><td>مستحق لاحقًا</td><td class="num strong">${esc(money(state.payments.filter(p => payState(p) === 'due').reduce((s, p) => s + Number(p.amount || 0), 0)))}</td></tr>
+        <tr><td>إجمالي العقود</td><td class="num strong">${esc(money(state.contracts.reduce((s, k) => s + Number(k.value || 0), 0)))}</td></tr>
+        <tr><td>محصّل</td><td class="num strong" style="color:var(--ok)">${esc(money(state.payments.reduce((s, p) => s + Number(p.paid_amount || 0), 0)))}</td></tr>
+        <tr><td>متأخر</td><td class="num strong" style="color:var(--danger)">${esc(money(lateSum))}</td></tr>
       </tbody></table>
     </div>
   </div>
@@ -1263,21 +1316,18 @@ function viewReport() {
   ${state.isManager ? `
   <h2 class="sec">أداء الفريق</h2>
   <div class="table-wrap">
-    <table><thead><tr><th>الموظف</th><th>عملاء</th><th>طلبات</th><th>متابعات متأخرة</th><th>قيمة عقوده</th></tr></thead>
-    <tbody>${repRows || emptyRow(5, 'مفيش مستخدمين')}</tbody></table>
+    <table><thead><tr><th>الموظف</th><th>عملاء</th><th>طلبات</th><th>قيمة عقوده</th></tr></thead>
+    <tbody>${teamRows || emptyRow(4, 'مفيش مستخدمين')}</tbody></table>
   </div>` : ''}`;
 }
 
-/* ============================================================
-   12) المستخدمون (مديرين فقط)
-   ============================================================ */
+/* ---------- 16) المستخدمون ---------- */
 function viewUsers() {
   const rows = Object.values(state.staff).map(p => {
-    const n = state.customers.filter(c => c.assigned_to === p.id).length;
-    const self = p.id === state.me.id;
+    const n = state.customers.filter(c => sameId(c.assigned_to, p.id)).length;
+    const self = sameId(p.id, state.me.id);
     return `<tr>
       <td>${esc(p.full_name || '—')} ${self ? '<span class="muted">(أنت)</span>' : ''}</td>
-      <td class="muted">${esc(p.email || '')}</td>
       <td>
         <select data-role-for="${p.id}" ${self ? 'disabled' : ''}>
           <option value="sales_rep" ${p.role === 'sales_rep' ? 'selected' : ''}>سيلز</option>
@@ -1285,7 +1335,6 @@ function viewUsers() {
         </select>
       </td>
       <td class="num">${n}</td>
-      <td><input type="checkbox" data-active-for="${p.id}" ${p.is_active !== false ? 'checked' : ''} ${self ? 'disabled' : ''}></td>
     </tr>`;
   }).join('');
 
@@ -1297,8 +1346,8 @@ function viewUsers() {
   </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>الاسم</th><th>الإيميل</th><th>الدور</th><th>عدد عملائه</th><th>نشط</th></tr></thead>
-      <tbody>${rows || emptyRow(5, 'مفيش مستخدمين')}</tbody>
+      <thead><tr><th>الاسم</th><th>الدور</th><th>عدد عملائه</th></tr></thead>
+      <tbody>${rows || emptyRow(3, 'مفيش مستخدمين')}</tbody>
     </table>
   </div>`;
 }
@@ -1308,15 +1357,8 @@ async function changeRole(id, role) {
   if (error) { fail(error, 'مش قادر أغيّر الدور'); await loadStaff(); render(); return; }
   await loadStaff(); render(); toast('اتغيّر الدور');
 }
-async function changeActive(id, on) {
-  const { error } = await sb.from('profiles').update({ is_active: on }).eq('id', id);
-  if (error) { fail(error, 'مش قادر أغيّر حالة الحساب'); await loadStaff(); render(); return; }
-  await loadStaff(); render(); toast(on ? 'الحساب اتفعّل' : 'الحساب اتوقف');
-}
 
-/* ============================================================
-   13) المودال + الفورم
-   ============================================================ */
+/* ---------- 17) المودال والفورم ---------- */
 function closeModal() { $('#modalRoot').innerHTML = ''; }
 
 function openModal({ title, bodyHTML, actions, wide }) {
@@ -1333,13 +1375,12 @@ function openModal({ title, bodyHTML, actions, wide }) {
   $('#ovl').addEventListener('click', e => { if (e.target.id === 'ovl') closeModal(); });
   const foot = $('#modalFoot');
   (actions || []).forEach(a => {
-    const b = document.createElement('button');
-    b.className = 'btn ' + (a.kind || 'ghost');
-    b.textContent = a.label;
-    b.onclick = () => { if (a.onClick) a.onClick(); else closeModal(); };
-    foot.appendChild(b);
+    const btn = document.createElement('button');
+    btn.className = 'btn ' + (a.kind || 'ghost');
+    btn.textContent = a.label;
+    btn.onclick = () => { if (a.onClick) a.onClick(); else closeModal(); };
+    foot.appendChild(btn);
   });
-  return root.firstElementChild;
 }
 
 function openForm({ title, fields, extraHTML, onMount, onSave, wide }) {
@@ -1388,16 +1429,14 @@ function openForm({ title, fields, extraHTML, onMount, onSave, wide }) {
   }
 }
 
-/* ============================================================
-   14) الأحداث
-   ============================================================ */
+/* ---------- 18) الأحداث ---------- */
 const ACTIONS = {
   'new-customer': () => openForm({
     title: 'عميل جديد', fields: customerFields(),
     onSave: (v) => saveCustomer(v)
   }),
   'edit-customer': (id) => openForm({
-    title: 'تعديل عميل', fields: customerFields(state.customers.find(c => c.id === id)),
+    title: 'تعديل عميل', fields: customerFields(C(id)),
     onSave: (v) => saveCustomer(v, id)
   }),
   'open-customer': (id) => openCustomer(id),
@@ -1409,7 +1448,6 @@ const ACTIONS = {
 
   'new-activity': () => openActivityForm(),
   'edit-activity': (id) => openActivityForm(id),
-  'done-activity': (id) => markActivityDone(id),
   'del-activity': (id) => delActivity(id),
 
   'new-contract': () => openContractForm(),
@@ -1418,7 +1456,7 @@ const ACTIONS = {
 
   'new-payment': () => openPaymentForm(),
   'edit-payment': (id) => openPaymentForm(id),
-  'pay-paid': (id) => markPaid(id),
+  'pay-collect': (id) => collectPayment(id),
   'del-payment': (id) => delPayment(id),
 
   'export-customers': () => doExport('customers'),
@@ -1435,24 +1473,19 @@ function bindView() {
     if (!el) return;
     el.addEventListener('change', () => { state.f[key] = el.value; render(); });
   };
-  bind('#fCustStatus', 'cStatus');
+  bind('#fCustType', 'cType');
   bind('#fReqStatus', 'rStatus');
-  bind('#fActStatus', 'aStatus');
-  bind('#fPayStatus', 'pStatus');
+  bind('#fActState', 'aState');
+  bind('#fPayState', 'pState');
   bind('#repFrom', 'repFrom');
   bind('#repTo', 'repTo');
 
   $$('[data-role-for]').forEach(sel => {
     sel.addEventListener('change', () => changeRole(sel.dataset.roleFor, sel.value));
   });
-  $$('[data-active-for]').forEach(cb => {
-    cb.addEventListener('change', () => changeActive(cb.dataset.activeFor, cb.checked));
-  });
 }
 
-/* ============================================================
-   15) التشغيل
-   ============================================================ */
+/* ---------- 19) التشغيل ---------- */
 $('#view').addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
@@ -1466,6 +1499,7 @@ $('#tabs').addEventListener('click', e => {
   const b = e.target.closest('button[data-tab]');
   if (b) setTab(b.dataset.tab);
 });
+
 let qTimer;
 $('#q').addEventListener('input', e => {
   clearTimeout(qTimer);
